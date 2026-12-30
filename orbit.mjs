@@ -16,7 +16,7 @@ function draw(time) {
   ctx.scale(scale, scale);
   const glow = ctx.createRadialGradient(0, 0, .56, 0, 0, 1.08);
   glow.addColorStop(0, "#ffffff00");
-  glow.addColorStop(.83, "#b5dce91f");
+  glow.addColorStop(.83, "#d6d6d61f");
   glow.addColorStop(1, "#ffffff00");
   ctx.fillStyle = glow;
   ctx.fillRect(-1.1, -1.1, 2.2, 2.2);
@@ -27,7 +27,7 @@ function draw(time) {
     const a = -Math.PI / 2 + tau * i / 60;
     const inner = i % 5 === 0 ? .567 : .588;
     ctx.lineWidth = i % 5 === 0 ? .008 : .004;
-    ctx.strokeStyle = i < remaining ? "#c2edffe0" : "#c7d2d34b";
+    ctx.strokeStyle = i < remaining ? "#e6e6e6e0" : "#d0d0d04b";
     ctx.beginPath();
     ctx.moveTo(inner * Math.cos(a), inner * Math.sin(a));
     ctx.lineTo(.616 * Math.cos(a), .616 * Math.sin(a));
@@ -57,18 +57,18 @@ function draw(time) {
     for (let segment = 0; segment < 12; segment++) {
       const u = tau * segment / 12;
       const light = .34 + .52 * Math.pow(Math.abs(Math.cos(u - phase * .28 + v * .3)), 5);
-      ctx.strokeStyle = "rgba(248,249,244," + light + ")";
+      ctx.strokeStyle = "rgba(248,248,248," + light + ")";
       trace(u, u + tau / 12, v, v, 7);
     }
   }
   ctx.lineWidth = .0033;
-  ctx.strokeStyle = "#e3e4df85";
+  ctx.strokeStyle = "#e3e3e385";
   for (let lane = 0; lane < 80; lane++) {
     const u = tau * lane / 80;
     trace(u, u, 0, tau, 24);
   }
   // A fine grain follows the moving surface so the rim reads as a physical material.
-  ctx.fillStyle = "rgba(193,225,235,.68)";
+  ctx.fillStyle = "rgba(218,218,218,.68)";
   for (let i=0; i<900; i++) {
     const u=tau*i/900, v=i*2.39996323;
     const [x,y]=surface(u,v);

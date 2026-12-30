@@ -211,17 +211,17 @@ $("saveRecap").onclick = async () => {
   const ctx = c.getContext("2d");
   if (!ctx) { $("exportStatus").textContent="画像を生成できませんでした。"; return; }
   const gradient = ctx.createLinearGradient(0,0,1080,1350);
-  gradient.addColorStop(0,"#323632"); gradient.addColorStop(1,"#121412");
+  gradient.addColorStop(0,"#353535"); gradient.addColorStop(1,"#131313");
   ctx.fillStyle=gradient; ctx.fillRect(0,0,1080,1350);
-  function line(text,x,y,size,color="#eeeFEB") {
+  function line(text,x,y,size,color="#efefef") {
     ctx.fillStyle=color; ctx.font=size+"px -apple-system, sans-serif"; ctx.fillText(text,x,y);
   }
-  line("DAYTONE",78,126,38); line(day().replaceAll("-","."),78,191,34,"#c3c8c0");
-  ctx.strokeStyle="#687167"; ctx.lineWidth=2;
+  line("DAYTONE",78,126,38); line(day().replaceAll("-","."),78,191,34,"#c6c6c6");
+  ctx.strokeStyle="#6e6e6e"; ctx.lineWidth=2;
   for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(540,568,358-i*11,301-i*11,-.36,0,Math.PI*2);ctx.stroke();}
   ctx.textAlign="center"; line("今日の集中時間",540,497,38); line(String(minutes),540,646,130); line("分",540,717,36);
-  ctx.textAlign="left"; ctx.fillStyle="#727971";ctx.fillRect(78,990,924,2);
-  line("集中セッション",78,1078,34,"#bfc6bd");line("完了タスク",600,1078,34,"#bfc6bd");
+  ctx.textAlign="left"; ctx.fillStyle="#777777";ctx.fillRect(78,990,924,2);
+  line("集中セッション",78,1078,34,"#c4c4c4");line("完了タスク",600,1078,34,"#c4c4c4");
   line(count+" 回",78,1198,74);line(tasks===null?"未取得":tasks+" 件",600,1198,tasks===null?54:74);
   try {
     const blob=await new Promise(resolve=>c.toBlob(resolve,"image/png"));
