@@ -1,6 +1,5 @@
 import {ownerSetup,siteConfig} from "./config.mjs";
 import {DAY,day,clock,midnight,mins,estimate,nextEvent,dueTasks,suggestion,groups,scheduleAllocation,weekly} from "./model.mjs";
-import {demoData,saveDemoTasks} from "./demo.mjs";
 import * as G from "./google.mjs";import {memoPanel,recording,release} from "./memos.mjs";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -8,14 +7,11 @@ const safeLink=(url,label)=>{try{let u=new URL(url);if(u.protocol!=="https:")ret
 const paths={calendar:"M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5",check:"M4 12l5 5L20 6",plus:"M12 4v16 M4 12h16",mic:"M9 6a3 3 0 016 0v6a3 3 0 01-6 0z M5 11v1a7 7 0 0014 0v-1 M12 19v3 M8 22h8",folder:"M3 7V5h7l2 3h9v12H3z"};document.querySelectorAll("[data-icon]").forEach(i=>i.innerHTML='<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i.dataset.icon]+'"/></svg>');
 const empty=()=>({events:[],tasks:[],lists:[]});let mode=(localStorage.getItem("desk-mode") || (localStorage.getItem("desk-client")?"google":"local"));
 function localData(){try{return {events:[],tasks:JSON.parse(localStorage.getItem("desk-tasks")||"[]"),lists:[{id:"local",title:"この端末"}]}}catch{return empty()}}
-let personalMode=mode;
-const demoPreference=localStorage.getItem("desk-show-demo");
-if(demoPreference==="on" || (demoPreference===null && mode==="local" && !localData().tasks.length))mode="demo";
-const initialData=m=>m==="demo"?demoData():m==="local"?localData():empty();
+for(const key of ["desk-show-demo","desk-demo-tasks-v1"])localStorage.removeItem(key);
+const initialData=m=>m==="local"?localData():empty();
 let data=initialData(mode),version=0,busy=false,writing=false,refreshed={},errors={},modal="",clientId=localStorage.getItem("desk-client")||"",googleReady=false,displayDay=day();
 function changeMode(m){version++;mode=m;busy=false;
-  localStorage.setItem("desk-show-demo",m==="demo"?"on":"off");
-  if(m!=="demo"){personalMode=m;localStorage.setItem("desk-mode",m);if(m==="local")G.forget()}
+  localStorage.setItem("desk-mode",m);if(m==="local")G.forget();
   data=initialData(m);errors={};refreshed={};render()}
 let undoTarget=null;const stateMsg=(s,undo=null)=>{$("feedback").textContent=s;undoTarget=undo;$("undoTask").hidden=!undo};const modalMsg=s=>{$("modalStatus").textContent=s};
 function openModal(name,html){modal=name;$("dialogTitle").textContent=name;$("body").innerHTML=html;modalMsg("");if(!$("dialog").open)$("dialog").showModal()}
@@ -53,7 +49,7 @@ function renderWeek(now) {
   container.dataset.today=today;
 }
 $("addFirstTask").onclick=()=>addTask();
-function render(){const now=Date.now();$("clock").textContent=clock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("sampleMode").textContent=mode==="demo"?"自分のデスクへ":"サンプルを見る";$("sampleMode").disabled=writing||busy;$("source").textContent=mode==="demo"?"サンプル案件":mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("add").disabled=writing||busy;
+function render(){const now=Date.now();$("clock").textContent=clock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("source").textContent=mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("add").disabled=writing||busy;
  const e=nextEvent(data.events,now),trip=e?travel(e):null,depart=e&&trip!==null?e.start-(trip+15)*60000:null,minutes=e?Math.max(0,Math.floor(((depart??e.start)-now)/60000)):null,tip=e&&day(e.start)===day(now)?suggestion(data.tasks,minutes??0,now):null;
  const upcoming=nextEvent(data.events.filter(x=>x.start>now),now);
  const departure=upcoming && travel(upcoming)!==null ? upcoming.start-(travel(upcoming)+15)*60000 : null;
@@ -138,18 +134,18 @@ async function settings(){
     const blockCancel=e=>e.preventDefault();$("dialog").addEventListener("cancel",blockCancel);
     try{
       await G.authorize(id);
-      localStorage.setItem("desk-mode","google");localStorage.setItem("desk-show-demo","off");personalMode=mode="google";version++;data=empty();errors={};refreshed={};busy=false;
+      localStorage.setItem("desk-mode","google");mode="google";version++;data=empty();errors={};refreshed={};busy=false;
       closeModal();await sync();
     }catch(e){if(isCurrent())status.textContent=e.message}
     finally{button.disabled=false;if(isCurrent())$("local").disabled=false;$("close").disabled=false;$("dialog").removeEventListener("cancel",blockCancel)}
   };
   $("local").onclick=()=>{changeMode("local");stateMsg("");closeModal()};
 }
-function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button></form>');$("due").value=day();$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
-async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。",{id:t.id,list:t.list,mode})}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
+function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button></form>');$("due").value=day();$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
+async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。",{id:t.id,list:t.list,mode})}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
 // タスクの修正：完了の取り消し・編集・削除。Google連携中はGoogle側にも反映する。
 const findTask=ref=>data.tasks.find(x=>x.id===ref.id&&x.list===ref.list);
-function storeTasks(updated){if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}
+function storeTasks(updated){localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}
 async function changeTask(t,remote,local,message,close=false){
   if(!t||writing||busy)return;
   if(mode==="google"&&!G.signedIn()){settings();return}
@@ -192,12 +188,7 @@ $("undoTask").onclick=()=>{const ref=undoTarget;if(ref&&ref.mode===mode)reopen(f
 function docs(e=nextEvent(data.events,Date.now())){openModal("会議資料",e?'<h3>'+esc(e.title)+'</h3><p class="note">'+eventRow(e,Date.now())+"　"+esc(e.location)+'</p><div class="data-list">'+(e.attachments?.map(a=>'<p>'+safeLink(a.url,a.title)+'</p>').join("")||"この予定に添付資料はありません。")+'</div><div class="inline-links">'+safeLink(e.meet,"会議に参加")+safeLink(e.url,"Googleカレンダーで開く")+'</div>':'<p>資料を表示する予定がありません。</p>')}
 function travelForm(e){if(!e)return;openModal("移動時間",'<p>'+esc(e.title)+'</p><p class="note">到着は予定の15分前として、出発時刻を計算します。地図の経路検索は行いません。</p><form id="tripForm"><label class="field">見込み移動時間（分）<input required id="trip" type="number" min="0" max="720" step="1"></label><button class="primaryaction">保存</button><button type="button" id="noTrip" class="secondary">移動なし</button></form>');$("trip").value=travel(e)??"";$("tripForm").onsubmit=ev=>{ev.preventDefault();localStorage.setItem(travelKey(e),String(Number($("trip").value)));closeModal();render()};$("noTrip").onclick=()=>{localStorage.setItem(travelKey(e),"off");closeModal();render()}}
 document.addEventListener("click",ev=>{const focusButton=ev.target.closest("[data-task-focus]");if(focusButton){const task=data.tasks[Number(focusButton.dataset.taskFocus)];if(task){if($("dialog").open)closeModal();document.dispatchEvent(new CustomEvent("desktaskfocus",{detail:task.title}))}return}const back=ev.target.closest("[data-reopen]"),edit=ev.target.closest("[data-edit-task]");if(back){reopen(data.tasks[Number(back.dataset.reopen)]);return}if(edit){editTask(data.tasks[Number(edit.dataset.editTask)]);return}const tr=ev.target.closest("[data-travel]");if(tr)travelForm(data.events[Number(tr.dataset.travel)]);const t=ev.target.closest("[data-task]"),e=ev.target.closest("[data-event]");if(t)complete(data.tasks[Number(t.dataset.task)]);if(e)docs(data.events[Number(e.dataset.event)])});
-$("sampleMode").onclick=()=>{
-  if(writing||busy)return;
-  changeMode(mode==="demo"?personalMode:"demo");stateMsg("");
-  if(mode==="google"&&G.signedIn())sync();
-};
 $("connect").onclick=settings;$("sync").onclick=sync;$("allTasks").onclick=showTasks;$("add").onclick=addTask;$("docs").onclick=()=>docs();$("voice").onclick=()=>{openModal("ボイスメモ","");memoPanel($("body"),$("modalStatus")).catch(()=>modalMsg("この端末の録音データを読み込めませんでした。"))};
-function tick(){if(day()!==displayDay){displayDay=day();if(mode==="demo")data=demoData();else if(G.signedIn())sync()}render()}
+function tick(){if(day()!==displayDay){displayDay=day();if(G.signedIn())sync()}render()}
 render();if(new URLSearchParams(location.search).get("setup")==="google")settings();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
 
