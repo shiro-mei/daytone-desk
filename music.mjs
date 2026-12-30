@@ -9,6 +9,15 @@ let ready=false, playbackFailed=false;
 let current, player, generation=0, apiPromise, authGeneration=0;
 let accessToken="", expiry=0, nextPage="", fetching=false;
 let history=[];
+// 自分のプレイリスト。名前と曲の番号だけをこの端末に覚える。
+const libraryKey="desk-music-library";
+let library=[], skipped=0;
+const songIds=ids=>Array.isArray(ids)?ids.filter(id=>/^[\w-]{11}$/.test(id)).slice(0,100):[];
+try {
+  const saved=JSON.parse(localStorage.getItem(libraryKey)||"[]");
+  library=saved.filter(t=>{try{return t.link===parseMusicLink(t.link).link&&typeof t.title==="string"}catch{return false}}).map(t=>({...t,ids:songIds(t.ids)}));
+} catch {}
+function saveLibrary(){try{localStorage.setItem(libraryKey,JSON.stringify(library))}catch{}}
 try {
   const saved=JSON.parse(localStorage.getItem("desk-music-recent")||"[]");
   history=saved.filter(t=>{try{return t.link===parseMusicLink(t.link).link&&typeof t.title==="string"}catch{return false}}).slice(0,8);
@@ -117,7 +126,10 @@ async function playOnDesk(){
   if($("musicPanel").open)$("musicPanel").close();
   $("deskPlayer").hidden=false;
   $("stopDeskPlayer").focus({preventScroll:true});
-  const url=new URL(record.embed);
+  const ids=record.video?[]:library.find(t=>t.link===record.link)?.ids||[];
+  skipped=0;
+  const url=new URL(ids.length?"https://www.youtube.com/embed/"+ids[0]:record.embed);
+  if(ids.length>1)url.searchParams.set("playlist",ids.slice(1).join(","));
   for(const [k,v] of Object.entries({enablejsapi:"1",playsinline:"1",origin:location.origin,controls:"1",autoplay:"1"}))url.searchParams.set(k,v);
   const frame=document.createElement("iframe");
   frame.title="YouTube 音楽プレーヤー";frame.allow="autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -135,7 +147,7 @@ async function playOnDesk(){
         if(gen!==generation)return;
         const playing=event.data===yt.PlayerState.PLAYING;
         displayPlayback(playing);
-        if(playing){syncTrack(event.target,record);$("playerNotice").textContent=""}
+        if(playing){skipped=0;syncTrack(event.target,record);$("playerNotice").textContent=""}
         if(event.data===yt.PlayerState.BUFFERING){
           $("recordTransport").textContent="一時停止";
           $("recordLink").setAttribute("aria-label","一時停止");
@@ -144,7 +156,9 @@ async function playOnDesk(){
         if(event.data===yt.PlayerState.ENDED)$("playerNotice").textContent="再生が終了しました。";
         if(event.data===yt.PlayerState.PAUSED)$("playerNotice").textContent="一時停止中";
       },
-      onError(){if(gen!==generation)return;playbackFailed=true;displayPlayback();
+      onError(){if(gen!==generation)return;
+        if(ids.length>1&&skipped<ids.length-1){skipped++;$("playerNotice").textContent="この曲は再生できないため、次の曲に進みます。";player.nextVideo();return}
+        playbackFailed=true;displayPlayback();
         $("playerNotice").textContent="この曲はデスク内で再生できません。別の曲を選んでください。";
         $("playerFallback").hidden=false;
       }
@@ -157,6 +171,7 @@ function openPicker(){
   message("");
   $("musicURL").value=current?.link||history[0]?.link||"";
   $("musicPanel").showModal();
+  if($("musicClient").value)loadGoogle().catch(()=>{});
 }
 function togglePlayback(){
   if(!current||playbackFailed){openPicker();return}
@@ -183,19 +198,41 @@ $("musicClient").value=localStorage.getItem("desk-music-client")||localStorage.g
 if(!ownerSetup){
   $("musicClient").closest("label").hidden=true;
   $("accountDetails").querySelector("a").hidden=true;
-  $("accountDetails").querySelector(".note").textContent="Googleアカウントで所有しているプレイリストを読み込みます。";
+  $("accountDetails").querySelector(".note").textContent="一度接続すると、プレイリストをここから選べます。増やしたときは、もう一度接続すると更新されます。";
   $("accountDetails").hidden=true;
   siteConfig.then(id=>{if(id)$("musicClient").value=id;$("accountDetails").hidden=!$("musicClient").value});
 }
 $("accountDetails").ontoggle=()=>{if($("accountDetails").open)loadGoogle().catch(e=>message(e.message))};
 function clearAccount(){
   authGeneration++;accessToken="";expiry=0;nextPage="";fetching=false;
-  $("librarySelect").replaceChildren();$("libraryWrap").hidden=true;$("moreLists").hidden=true;
-  $("disconnectMusic").hidden=true;$("libraryButton").disabled=false;
+  $("moreLists").hidden=true;$("libraryButton").disabled=false;
 }
+function renderLibrary(){
+  $("librarySelect").replaceChildren(new Option("再生するリストを選択",""),...library.map(t=>new Option(t.title,t.link)));
+  $("libraryWrap").hidden=!library.length;
+  $("disconnectMusic").hidden=!library.length&&!accessToken;
+  $("libraryButton").textContent=library.length?"プレイリストを更新":"YouTube Musicに接続";
+}
+// 非公開のリストはそのままでは埋め込めないため、曲の番号を取得して順番に再生する。
+async function fetchSongs(entry){
+  const list=parseMusicLink(entry.link).list, gen=authGeneration;
+  let page="", ids=[];
+  do{
+    const url=new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+    for(const [k,v] of Object.entries({part:"contentDetails",playlistId:list,maxResults:"50"}))url.searchParams.set(k,v);
+    if(page)url.searchParams.set("pageToken",page);
+    const response=await fetch(url,{headers:{Authorization:"Bearer "+accessToken},cache:"no-store",signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw Error();
+    const result=await response.json();
+    ids.push(...(result.items||[]).map(item=>item.contentDetails?.videoId));page=result.nextPageToken||"";
+  }while(page&&ids.length<100);
+  if(gen!==authGeneration)return;
+  entry.ids=songIds(ids);saveLibrary();
+}
+renderLibrary();
 async function loadLists(){
   if(fetching)return;
-  if(!accessToken||Date.now()>=expiry){clearAccount();message("認証期限が切れました。YouTubeに再接続してください。");return}
+  if(!accessToken||Date.now()>=expiry){clearAccount();message("認証期限が切れました。もう一度接続してください。");return}
   fetching=true;const gen=authGeneration, page=nextPage;
   $("moreLists").disabled=true;
   try{
@@ -205,17 +242,18 @@ async function loadLists(){
     const response=await fetch(url,{headers:{Authorization:"Bearer "+accessToken},cache:"no-store"});
     const result=await response.json();if(gen!==authGeneration)return;
     if(!response.ok){if(response.status===401)clearAccount();throw Error("一覧を取得できませんでした。YouTube Data API v3の有効化とアカウントの許可を確認してください。")}
-    const lists=(result.items||[]).map(p=>({title:p.snippet.title,cover:p.snippet.thumbnails?.medium?.url||p.snippet.thumbnails?.default?.url,link:"https://music.youtube.com/playlist?list="+encodeURIComponent(p.id)}));
-    if(!page)setOptions($("librarySelect"),[],"再生するリストを選択");
-    for(const list of lists){const option=new Option(list.title,list.link);option.dataset.cover=coverURL(list.cover);$("librarySelect").add(option)}
+    const known=new Map(library.map(t=>[t.link,t.ids]));
+    const lists=(result.items||[]).map(p=>({title:p.snippet.title,cover:coverURL(p.snippet.thumbnails?.medium?.url||p.snippet.thumbnails?.default?.url),link:"https://music.youtube.com/playlist?list="+encodeURIComponent(p.id)}));
+    if(!page){library=[];lists.unshift({title:"高く評価した曲・動画",cover:"",link:"https://music.youtube.com/playlist?list=LL"})}
+    library.push(...lists.map(t=>({...t,ids:known.get(t.link)||[]})));
+    saveLibrary();renderLibrary();
     nextPage=result.nextPageToken||"";$("moreLists").hidden=!nextPage;
-    $("libraryWrap").hidden=$("librarySelect").options.length<2;
-    message($("libraryWrap").hidden?"このチャンネルには取得できるプレイリストがありません。":"プレイリストを選んでください。");
+    message("プレイリストを選んでください。");
   }catch(e){if(gen===authGeneration||!accessToken)message(e.message)}finally{if(gen===authGeneration){fetching=false;$("moreLists").disabled=false}}
 }
 $("libraryButton").onclick=async()=>{
   const id=$("musicClient").value.trim();if(!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(id)){message("ウェブ用クライアントIDを入力してください。共有リンクはIDなしで使えます。");return}
-  if(!window.google?.accounts?.oauth2){try{await loadGoogle();message("もう一度「YouTubeに接続」を押してください。")}catch(e){message(e.message)}return}
+  if(!window.google?.accounts?.oauth2){try{await loadGoogle();message("もう一度ボタンを押してください。")}catch(e){message(e.message)}return}
   clearAccount();const gen=authGeneration;$("libraryButton").disabled=true;
   const api=window.google.accounts.oauth2;
   try{
@@ -224,12 +262,22 @@ $("libraryButton").onclick=async()=>{
       if(result.error||!api.hasGrantedAllScopes(result,playlistScope)){message("プレイリストの読み取りが許可されませんでした。");return}
       accessToken=result.access_token;expiry=Date.now()+Number(result.expires_in)*1000;
       try{localStorage.setItem("desk-music-client",id)}catch{}
-      $("disconnectMusic").hidden=false;await loadLists();
+      await loadLists();
     },error_callback:()=>{if(gen===authGeneration){$("libraryButton").disabled=false;message("アカウントを接続できませんでした。再度お試しください。")}}});
     client.requestAccessToken({prompt:"select_account"});
   }catch{if(gen===authGeneration){$("libraryButton").disabled=false;message("Googleの接続設定を確認してください。")}}
 };
-$("librarySelect").onchange=e=>{const option=e.target.selectedOptions[0];if(option?.value)selectAndPlay(option.value,option.text,option.dataset.cover)};
+$("librarySelect").onchange=async e=>{
+  const entry=library.find(t=>t.link===e.target.value);if(!entry)return;
+  if(accessToken&&Date.now()<expiry){
+    message("曲を読み込んでいます…");$("librarySelect").disabled=true;
+    try{await fetchSongs(entry)}catch{message("曲の一覧を更新できませんでした。前回の内容で再生します。")}
+    finally{$("librarySelect").disabled=false}
+    if(accessToken&&!entry.ids.length){message("このリストには再生できる曲がありません。");return}
+  }else if(!entry.ids.length){message("初めて選ぶリストです。先に「プレイリストを更新」を押して接続してください。");e.target.value="";return}
+  if(!$("musicPanel").open)return;
+  if(current?.link===entry.link)playOnDesk();else selectAndPlay(entry.link,entry.title,entry.cover);
+};
 $("moreLists").onclick=loadLists;
-$("disconnectMusic").onclick=()=>{clearAccount();message("このセッションのYouTube接続を終了しました。")};
+$("disconnectMusic").onclick=()=>{clearAccount();library=[];localStorage.removeItem(libraryKey);renderLibrary();message("この端末の一覧を消して、接続を終了しました。")};
 
