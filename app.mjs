@@ -1,5 +1,6 @@
 import {ownerSetup,siteConfig} from "./config.mjs";
 import {DAY,day,clock,midnight,estimate,nextEvent,dueTasks,suggestion,weekTasks,weekly} from "./model.mjs";
+import {dayHours} from "./settings.mjs";
 import * as G from "./google.mjs";import {memoPanel,recording,release} from "./memos.mjs";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -35,17 +36,32 @@ function drawTimeline(now,next){
     $("timeline").innerHTML='<p class="empty">'+(mode==="google"?"Google連携後に1週間の予定を表示します。":"Google連携で1週間の予定を表示できます。")+"</p>";return;
   }
   const start=midnight(now),marker='<p class="now-mark"><time>'+clock(now)+"</time><span>いま</span></p>";
+  const length=m=>(m>=60?Math.floor(m/60)+"時間":"")+(m%60?m%60+"分":"");
+  // 空き時間は8時から22時のあいだで30分以上のものを出し、長いほど縦に広くする。
+  const gap=(a,b)=>{
+    const minutes=Math.floor(b/60000)-Math.floor(a/60000);
+    return minutes<30?"":'<p class="free-time" style="min-height:'+Math.round(30+Math.min(minutes,360)/60*11)+'px"><time>'+clock(a)+'</time><span class="free-label"><b>空き '+length(minutes)+"</b><small>"+clock(b)+"まで</small></span></p>";
+  };
   $("timeline").innerHTML=Array.from({length:7},(_,i)=>{
-    const from=start+i*DAY,events=data.events.filter(x=>x.start<from+DAY&&x.end>from);
-    let marked=i>0;
-    const rows=events.map(x=>{
+    const from=start+i*DAY,open=from+dayHours[0]*3600000,close=from+dayHours[1]*3600000;
+    const events=data.events.filter(x=>x.start<from+DAY&&x.end>from),timed=events.filter(x=>!x.allDay);
+    let marked=i>0,cursor=i?open:Math.max(open,now);
+    const row=x=>{
       // 前の日から続く予定は、開始時刻ではなく「続き」と表示する。
       const time=x.allDay?"終日":x.start<from?"続き":clock(x.start);
       const detail=[!x.allDay&&x.end<=from+DAY?clock(x.end)+"まで":"",x.location].filter(Boolean).join(" · ");
-      const before=!marked&&!x.allDay&&x.start>now?(marked=true,marker):"";
-      return before+'<button class="moment'+(!x.allDay&&x.end<=now?" is-past":"")+'" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'"><time>'+time+'</time><span class="moment-body"><span class="moment-title">'+esc(x.title)+"</span>"+(detail?"<small>"+esc(detail)+"</small>":"")+"</span></button>";
-    }).join("")+(marked?"":marker);
-    return '<section class="line-day'+(i===0?" is-today":"")+'"><p class="task-day">'+(i===0?"今日 ":i===1?"明日 ":"")+shortDate(day(from))+(events.length?"":'<span class="no-plan">予定なし</span>')+"</p>"+rows+"</section>";
+      return '<button class="moment'+(!x.allDay&&x.end<=now?" is-past":"")+'" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'"><time>'+time+'</time><span class="moment-body"><span class="moment-title">'+esc(x.title)+"</span>"+(detail?"<small>"+esc(detail)+"</small>":"")+"</span></button>";
+    };
+    let rows=events.filter(x=>x.allDay).map(row).join("");
+    for(const x of timed){
+      if(!marked&&x.start>now){marked=true;rows+=marker}
+      rows+=gap(cursor,Math.min(x.start,close))+row(x);
+      cursor=Math.max(cursor,x.end);
+    }
+    if(!marked)rows+=marker;
+    if(timed.length||i===0)rows+=gap(cursor,close);
+    const free=timed.length||i===0?"":'<span class="all-free">'+(events.length?"時間の予定なし":"1日空き")+"</span>";
+    return '<section class="line-day'+(i===0?" is-today":"")+'"><p class="task-day">'+(i===0?"今日 ":i===1?"明日 ":"")+shortDate(day(from))+free+"</p>"+rows+"</section>";
   }).join("");
 }
 function taskRows(list,all=false){if(!list.length)return '<p class="empty">'+(mode==="google"&&!refreshed.tasks?"接続後にタスクを表示します。":"対象のタスクはありません。")+"</p>";return list.map(t=>{const i=data.tasks.indexOf(t),n=estimate(t);return '<div class="item"><button class="tick" '+(t.completed?"data-reopen":"data-task")+'="'+i+'" aria-label="'+esc(t.title+(t.completed?"の完了を取り消す":"を完了"))+'" '+(writing||busy||mode==="google"&&!G.signedIn()?"disabled":"")+'><span>'+(t.completed?"✓":"")+'</span></button><span class="taskname">'+esc(t.title)+'</span><small>'+esc([all?t.due:t.due&&t.due<day()?"期限切れ":"",n?n+"分":""].filter(Boolean).join(" · "))+'</small>'+(t.completed?'':'<button class="task-focus smallbtn" data-task-focus="'+i+'" aria-label="'+esc(t.title+"に25分集中")+'">集中</button>')+(all?'<button class="task-focus smallbtn" data-edit-task="'+i+'" aria-label="'+esc(t.title+"を編集")+'">編集</button>':"")+'</div>'}).join("")}

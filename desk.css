@@ -431,3 +431,17 @@ main > .music-card { border-radius: 15px; }
   html:not([data-privacy="on"]) main .instrument { grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); grid-template-rows: none; grid-template-areas: "dial next" "focus focus" "today time" "week time"; }
 }
 @media (max-width: 639px) { .summary-row { margin-top: 10px; } }
+
+/* タイムラインの空き時間 */
+#timeline .free-time { position: relative; display: grid; grid-template-columns: 3em minmax(0,1fr); gap: 26px; align-items: stretch; margin: 3px 0; font-size: .9rem; color: #a9dfc4; }
+#timeline .free-time::before { content: ""; position: absolute; left: calc(3em + 12px); top: 2px; bottom: 2px; border-left: 2px dotted #a9dfc48c; margin-left: -.5px; }
+#timeline .free-time time { text-align: end; font: .82rem/1.6 var(--mono); padding-top: 4px; opacity: .8; }
+.free-label { display: flex; flex-wrap: wrap; align-content: center; align-items: baseline; gap: 0 10px; padding: 4px 10px; border: 1px dashed #a9dfc45e; border-radius: 9px; background: repeating-linear-gradient(135deg, #a9dfc41c 0 6px, #a9dfc40a 6px 12px); }
+.free-label b { font-size: .84rem; font-weight: 600; }
+.free-label small { font-size: .74rem; opacity: .85; }
+.all-free { margin-left: 10px; padding: 1px 9px; border: 1px dashed #a9dfc45e; border-radius: 20px; font-weight: 500; font-size: .74rem; color: #a9dfc4; }
+[data-theme="glass"] :is(#timeline .free-time,.all-free) { color: #1c5a3e; }
+[data-theme="glass"] :is(.free-label,.all-free) { border-color: #1c5a3e80; }
+[data-theme="glass"] .free-label { background: repeating-linear-gradient(135deg, #1c5a3e1c 0 6px, #1c5a3e0a 6px 12px); }
+[data-theme="glass"] #timeline .free-time::before { border-color: #1c5a3e80; }
+.line-day + .line-day { border-top: 1px solid var(--line); padding-top: 4px; }
