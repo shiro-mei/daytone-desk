@@ -7,7 +7,7 @@ const safeLink=(url,label)=>{try{let u=new URL(url);if(u.protocol!=="https:")ret
 const paths={calendar:"M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5",check:"M4 12l5 5L20 6",plus:"M12 4v16 M4 12h16",mic:"M9 6a3 3 0 016 0v6a3 3 0 01-6 0z M5 11v1a7 7 0 0014 0v-1 M12 19v3 M8 22h8",folder:"M3 7V5h7l2 3h9v12H3z"};document.querySelectorAll("[data-icon]").forEach(i=>i.innerHTML='<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i.dataset.icon]+'"/></svg>');
 const empty=()=>({events:[],tasks:[],lists:[]});let mode=(localStorage.getItem("desk-mode") || (localStorage.getItem("desk-client")?"google":"local"));
 function localData(){try{return {events:[],tasks:JSON.parse(localStorage.getItem("desk-tasks")||"[]"),lists:[{id:"local",title:"この端末"}]}}catch{return empty()}}
-for(const key of ["desk-show-demo","desk-demo-tasks-v1"])localStorage.removeItem(key);
+for(const key of ["desk-show-demo","desk-demo-tasks-v1","desk-task-range","desk-event-range","desk-view-hideGraph"])localStorage.removeItem(key);
 const initialData=m=>m==="local"?localData():empty();
 let data=initialData(mode),version=0,busy=false,writing=false,refreshed={},errors={},modal="",clientId=localStorage.getItem("desk-client")||"",googleReady=false,displayDay=day();
 function changeMode(m){version++;mode=m;busy=false;
@@ -21,45 +21,34 @@ function travelKey(e){return "desk-travel-"+mode+"-"+e.id}
 function travel(e){const v=localStorage.getItem(travelKey(e));return v==="off"?null:v!==null?Number(v):null}
 function eventRow(e,now){const different=day(e.start)!==day(now);return (different?day(e.start).slice(5).replace("-","/")+" ":"")+(e.allDay?"終日":clock(e.start))}
 const shortDate=date=>{const [,m,d]=date.split("-").map(Number);return m+"/"+d+"（"+"日月火水木金土"[new Date(date+"T00:00:00Z").getUTCDay()]+"）"};
-let taskRange=localStorage.getItem("desk-task-range")==="week"?"week":"today";
 function drawTasks(now){
-  const week=taskRange==="week",due=dueTasks(data.tasks,now),groups=week?weekTasks(data.tasks,now):[],loading=mode==="google"&&!refreshed.tasks;
-  $("tasksTitle").textContent=week?"1週間のタスク":"今日のタスク";
-  $("taskRange").textContent=week?"今日":"1週間";
-  $("taskRange").setAttribute("aria-label",week?"今日のタスクを表示":"1週間のタスクを表示");
-  $("tasks").classList.toggle("week",week);
-  const label=date=>!date?"期限切れ":(date===day(now)?"今日 ":date===day(midnight(now)+DAY)?"明日 ":"")+shortDate(date);
-  $("tasks").innerHTML=week&&groups.length?groups.map(g=>'<p class="task-day'+(g.date?"":" late")+'">'+label(g.date)+" · "+g.tasks.length+"件</p>"+taskRows(g.tasks)).join("")
-    :week&&!loading?'<p class="empty">1週間以内が期限のタスクはありません。</p>'
-    :taskRows(due.slice(0,3))+(due.length>3?'<p class="more-tasks">ほか'+(due.length-3)+'件は「一覧」で見られます。</p>':"");
-  $("addFirstTask").hidden=(week?groups.length:due.length)>0||loading;
+  const due=dueTasks(data.tasks,now),loading=mode==="google"&&!refreshed.tasks;
+  // 今日の分と期限切れは左の枠に出すので、今週の枠は明日から6日間だけにする。
+  const days=weekTasks(data.tasks,now).filter(g=>g.date>day(now)),tomorrow=day(midnight(now)+DAY);
+  $("tasks").innerHTML=taskRows(due.slice(0,8))+(due.length>8?'<p class="more-tasks">ほか'+(due.length-8)+'件は「一覧」で見られます。</p>':"");
+  $("weekTasks").innerHTML=days.length?days.map(g=>'<p class="task-day">'+(g.date===tomorrow?"明日 ":"")+shortDate(g.date)+"</p>"+taskRows(g.tasks)).join("")
+    :'<p class="empty">'+(loading?"接続後にタスクを表示します。":"明日から6日間が期限のタスクはありません。")+"</p>";
+  $("addFirstTask").hidden=due.length>0||loading;
 }
-let eventRange=localStorage.getItem("desk-event-range")==="week"?"week":"today";
 function drawTimeline(now,next){
-  const week=eventRange==="week";
-  $("timelineTitle").textContent=week?"1週間の予定":"今日の予定";
-  $("eventRange").textContent=week?"今日":"1週間";
-  $("eventRange").setAttribute("aria-label",week?"今日の予定を表示":"1週間の予定を表示");
-  $("timeline").classList.toggle("week",week);
-  $("timeline").innerHTML=eventDays(now,next,week?7:1)||'<span class="meta">'+(week&&mode==="google"?"1週間の予定はありません":"予定がありません")+'</span>';
+  if(mode!=="google"||!refreshed.calendar){
+    $("timeline").innerHTML='<p class="empty">'+(mode==="google"?"Google連携後に1週間の予定を表示します。":"Google連携で1週間の予定を表示できます。")+"</p>";return;
+  }
+  const start=midnight(now),marker='<p class="now-mark"><time>'+clock(now)+"</time><span>いま</span></p>";
+  $("timeline").innerHTML=Array.from({length:7},(_,i)=>{
+    const from=start+i*DAY,events=data.events.filter(x=>x.start<from+DAY&&x.end>from);
+    let marked=i>0;
+    const rows=events.map(x=>{
+      // 前の日から続く予定は、開始時刻ではなく「続き」と表示する。
+      const time=x.allDay?"終日":x.start<from?"続き":clock(x.start);
+      const detail=[!x.allDay&&x.end<=from+DAY?clock(x.end)+"まで":"",x.location].filter(Boolean).join(" · ");
+      const before=!marked&&!x.allDay&&x.start>now?(marked=true,marker):"";
+      return before+'<button class="moment'+(!x.allDay&&x.end<=now?" is-past":"")+'" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'"><time>'+time+'</time><span class="moment-body"><span class="moment-title">'+esc(x.title)+"</span>"+(detail?"<small>"+esc(detail)+"</small>":"")+"</span></button>";
+    }).join("")+(marked?"":marker);
+    return '<section class="line-day'+(i===0?" is-today":"")+'"><p class="task-day">'+(i===0?"今日 ":i===1?"明日 ":"")+shortDate(day(from))+(events.length?"":'<span class="no-plan">予定なし</span>')+"</p>"+rows+"</section>";
+  }).join("");
 }
-function eventDays(now,next,length){
-  const start=midnight(now);
-  // 前の日から続く予定は、開始時刻ではなく「続き」と表示する。
-  const row=(x,from)=>{
-    const end=!x.allDay&&x.end<=from+DAY?"–"+clock(x.end):"";
-    return '<button class="moment" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'"><time>'+(x.allDay?"終日":x.start<from?"続き":clock(x.start))+(end?'<span class="until">'+end+"</span>":"")+'</time><span class="moment-title">'+esc(x.title)+"</span>"+(x.location?'<small class="moment-place">'+esc(x.location)+"</small>":"")+"</button>";
-  };
-  const days=Array.from({length},(_,i)=>{const from=start+i*DAY;return {i,from,events:data.events.filter(x=>x.start<from+DAY&&x.end>from)}});
-  if(!days.some(d=>d.events.length))return "";
-  if(length===1)return days[0].events.map(x=>row(x,days[0].from)).join("");
-  return days.map(({i,from,events})=>'<section class="day-column'+(events.length?"":" no-events")+(i===0?" is-today":"")+'"><p class="task-day">'+(i===0?"今日 ":i===1?"明日 ":"")+shortDate(day(from))+'<span class="day-count"> · '+events.length+"件</span></p>"+events.map(x=>row(x,from)).join("")+"</section>").join("");
-}
-function showEvents(){
-  const now=Date.now();
-  openModal("1週間の予定",'<div class="week-events">'+(eventDays(now,nextEvent(data.events,now),7)||'<p class="empty">'+(mode==="google"&&refreshed.calendar?"1週間の予定はありません。":"Google連携後に予定を表示します。")+"</p>")+"</div>");
-}
-function taskRows(list,all=false){if(!list.length)return '<p class="empty">'+(mode==="google"&&!refreshed.tasks?"接続後にタスクを表示します。":"対象のタスクはありません。")+"</p>";return list.map(t=>{const i=data.tasks.indexOf(t),n=estimate(t);return '<div class="item"><button class="tick" '+(t.completed?"data-reopen":"data-task")+'="'+i+'" aria-label="'+esc(t.title+(t.completed?"の完了を取り消す":"を完了"))+'" '+(writing||busy||mode==="google"&&!G.signedIn()?"disabled":"")+'><span>'+(t.completed?"✓":"")+'</span></button><span class="taskname">'+esc(t.title)+'</span><small>'+esc([all?t.due:t.due&&t.due<day()&&taskRange==="today"?"期限切れ":"",n?n+"分":""].filter(Boolean).join(" · "))+'</small>'+(t.completed?'':'<button class="task-focus smallbtn" data-task-focus="'+i+'" aria-label="'+esc(t.title+"に25分集中")+'">集中</button>')+(all?'<button class="task-focus smallbtn" data-edit-task="'+i+'" aria-label="'+esc(t.title+"を編集")+'">編集</button>':"")+'</div>'}).join("")}
+function taskRows(list,all=false){if(!list.length)return '<p class="empty">'+(mode==="google"&&!refreshed.tasks?"接続後にタスクを表示します。":"対象のタスクはありません。")+"</p>";return list.map(t=>{const i=data.tasks.indexOf(t),n=estimate(t);return '<div class="item"><button class="tick" '+(t.completed?"data-reopen":"data-task")+'="'+i+'" aria-label="'+esc(t.title+(t.completed?"の完了を取り消す":"を完了"))+'" '+(writing||busy||mode==="google"&&!G.signedIn()?"disabled":"")+'><span>'+(t.completed?"✓":"")+'</span></button><span class="taskname">'+esc(t.title)+'</span><small>'+esc([all?t.due:t.due&&t.due<day()?"期限切れ":"",n?n+"分":""].filter(Boolean).join(" · "))+'</small>'+(t.completed?'':'<button class="task-focus smallbtn" data-task-focus="'+i+'" aria-label="'+esc(t.title+"に25分集中")+'">集中</button>')+(all?'<button class="task-focus smallbtn" data-edit-task="'+i+'" aria-label="'+esc(t.title+"を編集")+'">編集</button>':"")+'</div>'}).join("")}
 function updateDial(event, departure, now) {
   const started = event && event.start <= now;
   const target = started ? event.end : departure ?? event?.start;
@@ -101,7 +90,7 @@ function render(){const now=Date.now();$("clock").textContent=clock(now);$("date
  $("event").innerHTML=e?'<div class="event-name"><time>'+eventRow(e,now)+'</time><span class="event-title">'+esc(e.title)+'</span></div><div class="meta">'+esc(e.location||"場所の指定なし")+'</div><div class="event-foot"><span class="accent">'+(e.start<=now?"進行中":depart!==null?clock(depart)+" 出発"+(depart<=now?" · 出発時刻を過ぎました":""):"開始 "+clock(e.start))+'</span>'+safeLink(e.meet,"会議に参加")+(e.start>now?'<button class="smallbtn" data-travel="'+data.events.indexOf(e)+'">移動設定</button>':"")+'</div>'+(tip?'<div class="tip">今できること · '+esc(tip.title)+"（"+estimate(tip)+"分）</div>":""):'<p class="empty">'+(mode==="google"&&!refreshed.calendar?"Google連携後に予定を表示します。":mode==="local"?"Google連携で次の予定を表示できます。":"1週間以内に時間指定の予定はありません。")+"</p>";
  drawTasks(now);
  drawTimeline(now,e);
- if(mode==="google"&&!refreshed.calendar)$("timeline").innerHTML='<span class="meta">予定を未取得</span>';
+
  if(modal==="タスク一覧")showTasks()
 }
 function showTasks(){const now=Date.now(),due=dueTasks(data.tasks,now),later=data.tasks.filter(t=>!t.completed&&t.due>day(now)),done=data.tasks.filter(t=>t.completed&&day(t.completed)===day(now));openModal("タスク一覧",[["今日・期限超過・期限なし",due],["今後",later],["本日完了",done]].map(([s,l])=>'<p class="task-group">'+s+" · "+l.length+'</p>'+taskRows(l,true)).join(""))}
@@ -224,7 +213,7 @@ $("undoTask").onclick=()=>{const ref=undoTarget;if(ref&&ref.mode===mode)reopen(f
 function docs(e=nextEvent(data.events,Date.now())){openModal("会議資料",e?'<h3>'+esc(e.title)+'</h3><p class="note">'+eventRow(e,Date.now())+"　"+esc(e.location)+'</p><div class="data-list">'+(e.attachments?.map(a=>'<p>'+safeLink(a.url,a.title)+'</p>').join("")||"この予定に添付資料はありません。")+'</div><div class="inline-links">'+safeLink(e.meet,"会議に参加")+safeLink(e.url,"Googleカレンダーで開く")+'</div>':'<p>資料を表示する予定がありません。</p>')}
 function travelForm(e){if(!e)return;openModal("移動時間",'<p>'+esc(e.title)+'</p><p class="note">到着は予定の15分前として、出発時刻を計算します。地図の経路検索は行いません。</p><form id="tripForm"><label class="field">見込み移動時間（分）<input required id="trip" type="number" min="0" max="720" step="1"></label><button class="primaryaction">保存</button><button type="button" id="noTrip" class="secondary">移動なし</button></form>');$("trip").value=travel(e)??"";$("tripForm").onsubmit=ev=>{ev.preventDefault();localStorage.setItem(travelKey(e),String(Number($("trip").value)));closeModal();render()};$("noTrip").onclick=()=>{localStorage.setItem(travelKey(e),"off");closeModal();render()}}
 document.addEventListener("click",ev=>{const focusButton=ev.target.closest("[data-task-focus]");if(focusButton){const task=data.tasks[Number(focusButton.dataset.taskFocus)];if(task){if($("dialog").open)closeModal();document.dispatchEvent(new CustomEvent("desktaskfocus",{detail:task.title}))}return}const back=ev.target.closest("[data-reopen]"),edit=ev.target.closest("[data-edit-task]");if(back){reopen(data.tasks[Number(back.dataset.reopen)]);return}if(edit){editTask(data.tasks[Number(edit.dataset.editTask)]);return}const tr=ev.target.closest("[data-travel]");if(tr)travelForm(data.events[Number(tr.dataset.travel)]);const t=ev.target.closest("[data-task]"),e=ev.target.closest("[data-event]");if(t)complete(data.tasks[Number(t.dataset.task)]);if(e)docs(data.events[Number(e.dataset.event)])});
-$("connect").onclick=settings;$("sync").onclick=sync;$("eventRange").onclick=()=>{eventRange=eventRange==="week"?"today":"week";localStorage.setItem("desk-event-range",eventRange);render();$("timeline").scrollTop=0};$("allEvents").onclick=showEvents;$("allTasks").onclick=showTasks;$("taskRange").onclick=()=>{taskRange=taskRange==="week"?"today":"week";localStorage.setItem("desk-task-range",taskRange);render();$("tasks").scrollTop=0};$("add").onclick=addTask;$("docs").onclick=()=>docs();$("voice").onclick=()=>{openModal("ボイスメモ","");memoPanel($("body"),$("modalStatus")).catch(()=>modalMsg("この端末の録音データを読み込めませんでした。"))};
+$("connect").onclick=settings;$("sync").onclick=sync;$("allTasks").onclick=showTasks;$("add").onclick=addTask;$("docs").onclick=()=>docs();$("voice").onclick=()=>{openModal("ボイスメモ","");memoPanel($("body"),$("modalStatus")).catch(()=>modalMsg("この端末の録音データを読み込めませんでした。"))};
 function tick(){if(day()!==displayDay){displayDay=day();if(G.signedIn())sync()}render()}
 render();if(new URLSearchParams(location.search).get("setup")==="google")settings();setInterval(()=>{if(!document.hidden)tick()},30000);setInterval(()=>{if(!document.hidden&&G.signedIn())sync();},300000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();if(G.signedIn()&&Date.now()-(refreshed.tasks||0)>60000)sync()}})
 
