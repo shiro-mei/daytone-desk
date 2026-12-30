@@ -375,7 +375,7 @@ main > .music-card { border-radius: 15px; }
 }
 /* PC・iPad横：「次の予定」は集中デスクとタイムラインのあいだ。 */
 @media (min-width: 640px) and (min-height: 540px) {
-  html:not([data-privacy="on"]) main { grid-template-areas: "head head" "status status" "hero hero" "summary summary" "music actions"; grid-template-rows: auto auto minmax(0,1fr) minmax(98px,auto) auto; }
+  html:not([data-privacy="on"]) main { grid-template-areas: "head head" "status status" "hero hero" "summary summary" "music actions"; grid-template-rows: auto auto minmax(0,1fr) auto auto; }
   html:not([data-privacy="on"]) main .instrument {
     gap: 0 var(--gap); grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.1fr);
     grid-template-rows: minmax(0,1.25fr) auto minmax(0,1fr);
@@ -394,7 +394,7 @@ main > .music-card { border-radius: 15px; }
   main .instrument :is(.event-info,.timeline,.today-card,.week-card) { margin-top: var(--gap); }
 }
 @media (min-width: 740px) and (min-height: 960px) and (max-aspect-ratio: 4/5) {
-  html:not([data-privacy="on"]) main { grid-template-areas: "head" "status" "hero" "summary" "music" "actions"; grid-template-rows: auto auto minmax(0,1fr) minmax(112px,auto) auto auto; }
+  html:not([data-privacy="on"]) main { grid-template-areas: "head" "status" "hero" "summary" "music" "actions"; grid-template-rows: auto auto minmax(0,1fr) auto auto auto; }
 }
 /* iPhone横：高さは左側の枠に合わせ、タイムラインは枠の中でスクロールする。 */
 @media (orientation: landscape) and (max-height: 539px) {
@@ -453,3 +453,43 @@ main > .music-card { border-radius: 15px; }
 [data-theme="glass"] #dayTabs .has-events::after { background: #6d6d6d99; }
 .instrument .timeline { gap: 2px; }
 #dayTabs button small { color: inherit; }
+
+/* 集中記録と習慣ログ */
+html main .summary-row { grid-template-columns: minmax(0,1fr) !important; gap: var(--gap); }
+@media (min-width: 640px) { html main .summary-row { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) !important; } }
+.habit-panel { min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 13px; background: #20202099; }
+.habit-head { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; }
+.habit-head h2 { margin: 0; font-size: .85rem; letter-spacing: .025em; white-space: nowrap; }
+.habit-head small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.habit-head .smallbtn { margin-left: auto; }
+#habitRows { display: grid; grid-template-columns: repeat(auto-fill,minmax(148px,1fr)); gap: 6px; max-height: 104px; overflow-y: auto; }
+#habitRows .empty { grid-column: 1/-1; margin: 2px 0; font-size: .82rem; }
+.habit-chip { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 48px; padding: 5px 9px; border: 1px solid #ffffff24; border-radius: 11px; background: #ffffff0a; color: var(--ink); text-align: start; }
+.habit-check { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid #ffffff80; border-radius: 50%; font-size: .85rem; font-weight: 700; }
+.habit-chip[aria-pressed="true"] { background: #ffffff1c; border-color: #ffffff45; }
+.habit-chip[aria-pressed="true"] .habit-check { background: #e5e5e5; border-color: #e5e5e5; color: #1b1b1b; }
+.habit-body { min-width: 0; display: grid; gap: 4px; }
+.habit-body b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; font-weight: 500; }
+.habit-dots { display: flex; align-items: center; gap: 3px; }
+.habit-dots i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #ffffff26; }
+.habit-dots i.on { background: #e5e5e5; }
+.habit-dots small { margin-left: 4px; font-size: .66rem; line-height: 1; white-space: nowrap; color: var(--muted); }
+.habit-item { padding: 10px 0 12px; border-bottom: 1px solid #8886; }
+.habit-name { display: flex; align-items: center; gap: 8px; }
+.habit-name input { flex: 1; min-width: 0; min-height: 40px; }
+.habit-name .smallbtn { flex: none; }
+.habit-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 5px; margin: 8px 0 6px; }
+.habit-day { display: grid; justify-items: center; gap: 3px; min-width: 0; min-height: 54px; padding: 4px 0; border: 0; background: transparent; color: inherit; }
+.habit-day small { font-size: .68rem; }
+.habit-day span { display: grid; place-items: center; width: 30px; height: 30px; border: 1.5px solid #8a8a8a; border-radius: 50%; font-weight: 700; }
+.habit-day[aria-pressed="true"] span { background: #e5e5e5; border-color: #e5e5e5; color: #1b1b1b; }
+.habit-total { opacity: .8; }
+.habit-add { display: flex; gap: 8px; }
+.habit-add input { flex: 1; min-width: 0; min-height: 44px; }
+.habit-add .primaryaction { flex: none; margin: 0; }
+#habitStatus:empty { display: none; }
+[data-theme="glass"] .habit-panel { background: #ffffff80; }
+[data-theme="glass"] .habit-chip { border-color: #00000026; background: #ffffff8c; }
+[data-theme="glass"] .habit-check { border-color: #5a5a5a; }
+[data-theme="glass"] .habit-dots i { background: #00000024; }
+[data-theme="glass"] :is(.habit-dots i.on,.habit-chip[aria-pressed="true"] .habit-check,.habit-day[aria-pressed="true"] span) { background: #3a3a3a; border-color: #3a3a3a; color: #fff; }

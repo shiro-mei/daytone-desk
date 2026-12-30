@@ -8,7 +8,7 @@ const safeLink=(url,label)=>{try{let u=new URL(url);if(u.protocol!=="https:")ret
 const paths={calendar:"M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5",check:"M4 12l5 5L20 6",plus:"M12 4v16 M4 12h16",mic:"M9 6a3 3 0 016 0v6a3 3 0 01-6 0z M5 11v1a7 7 0 0014 0v-1 M12 19v3 M8 22h8",folder:"M3 7V5h7l2 3h9v12H3z"};document.querySelectorAll("[data-icon]").forEach(i=>i.innerHTML='<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i.dataset.icon]+'"/></svg>');
 const empty=()=>({events:[],tasks:[],lists:[]});let mode=(localStorage.getItem("desk-mode") || (localStorage.getItem("desk-client")?"google":"local"));
 function localData(){try{return {events:[],tasks:JSON.parse(localStorage.getItem("desk-tasks")||"[]"),lists:[{id:"local",title:"この端末"}]}}catch{return empty()}}
-for(const key of ["desk-show-demo","desk-demo-tasks-v1","desk-task-range","desk-event-range","desk-view-hideGraph"])localStorage.removeItem(key);
+for(const key of ["desk-show-demo","desk-demo-tasks-v1","desk-task-range","desk-event-range","desk-view-hideGraph","desk-view-hideProgress"])localStorage.removeItem(key);
 const initialData=m=>m==="local"?localData():empty();
 let data=initialData(mode),version=0,busy=false,writing=false,refreshed={},errors={},modal="",clientId=localStorage.getItem("desk-client")||"",googleReady=false,displayDay=day();
 function changeMode(m){version++;mode=m;busy=false;
