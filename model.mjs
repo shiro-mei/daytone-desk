@@ -8,7 +8,15 @@ export const midnight=n=>Date.parse(day(n)+"T00:00:00+09:00");
 export const mins=n=>n>=60?(Math.round(n/6)/10)+"h":n+"分";
 export function estimate(t){const match=(t.notes+" "+t.title).match(/(?:目安\s*[:：]?\s*|[（(【\[])(\d{1,3})\s*分/);return match?Number(match[1]):null}
 export function nextEvent(events,now){return events.filter(e=>!e.allDay&&e.end>now).sort((a,b)=>a.start-b.start||a.end-b.end)[0]}
-export function dueTasks(tasks,now){return tasks.filter(t=>!t.completed&&(!t.due||t.due<=day(now))).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.title.localeCompare(b.title,"ja"))}
+export function dueTasks(tasks,now){return tasks.filter(t=>!t.completed&&(!t.due||t.due<=day(now))).sort((a,b)=>dueRank(a,now)-dueRank(b,now)||(a.due||"").localeCompare(b.due||"")||a.title.localeCompare(b.title,"ja"))}
+// 今日の分を先頭に、期限切れ、期限なしの順。
+const dueRank=(t,now)=>t.due===day(now)?0:t.due?1:2;
+// 今日から7日間のタスクを日付ごとに分ける。期限切れは先頭にまとめる。
+export function weekTasks(tasks,now){
+ const open=tasks.filter(t=>!t.completed&&t.due).sort((a,b)=>a.due.localeCompare(b.due)||a.title.localeCompare(b.title,"ja")),today=day(now);
+ const days=Array.from({length:7},(_,i)=>{const date=day(midnight(now)+i*DAY);return {date,tasks:open.filter(t=>t.due===date)}});
+ return [{date:"",tasks:open.filter(t=>t.due<today)},...days].filter(g=>g.tasks.length);
+}
 export function suggestion(tasks,minutes,now){return dueTasks(tasks,now).find(t=>{let n=estimate(t);return n>0&&n<=minutes})}
 export const groups=["制作・作業","打ち合わせ","その他"];
 export function scheduleAllocation(events,now){
