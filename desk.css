@@ -396,25 +396,16 @@ main > .music-card { border-radius: 15px; }
   html:not([data-privacy="on"]) main .instrument { grid-template-columns: minmax(0,1fr); grid-template-rows: none; grid-template-areas: "dial" "focus" "next" "today" "time" "week"; }
   .instrument .timeline #timeline { max-height: 460px; }
 }
-/* PC・大きいiPad：右の縦は「次の予定」とタイムライン。 */
+/* PC・iPad横：「次の予定」は集中デスクとタイムラインのあいだ。 */
 @media (min-width: 640px) and (min-height: 540px) {
   html:not([data-privacy="on"]) main { grid-template-areas: "head head" "status status" "hero hero" "summary summary" "music actions"; grid-template-rows: auto auto minmax(0,1fr) minmax(98px,auto) auto; }
   html:not([data-privacy="on"]) main .instrument {
-    gap: 0 var(--gap); grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.05fr);
-    grid-template-rows: minmax(0,.62fr) minmax(0,.75fr) auto minmax(0,1fr);
-    grid-template-areas: "dial dial next" "dial dial time" "focus focus time" "today week time";
-  }
-  main .instrument :is(.timeline,.today-card,.week-card) { margin-top: var(--gap); }
-  .instrument .focus-bar details[open] { padding: 10px 0 0; }
-}
-/* iPad横：「次の予定」は中央のまま、右側いっぱいをタイムラインにする。 */
-@media (min-width: 950px) and (min-height: 540px) and (max-height: 830px) {
-  html:not([data-privacy="on"]) main .instrument {
-    grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.1fr);
+    gap: 0 var(--gap); grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.1fr);
     grid-template-rows: minmax(0,1.25fr) auto minmax(0,1fr);
     grid-template-areas: "dial next time" "focus focus time" "today week time";
   }
-  main .instrument .timeline { margin-top: 0; }
+  main .instrument :is(.today-card,.week-card) { margin-top: var(--gap); }
+  .instrument .focus-bar details[open] { padding: 10px 0 0; }
 }
 /* iPad縦：ダイヤルの下を左右に分け、右側をタイムラインにする。 */
 @media (min-width: 640px) and (min-height: 700px) and (max-aspect-ratio: 9/10) {
