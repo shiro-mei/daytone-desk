@@ -41,3 +41,16 @@ body::before{background:linear-gradient(125deg,#fafaf7a6,#eeefea75),url("./concr
 @media(max-width:700px){.focus-bar form{flex-wrap:wrap;gap:9px}.focus-bar label:first-child{min-width:42%}.focus-bar .focus-primary{flex-grow:1}.head-tools{gap:3px}.head-tools button{font-size:.72rem;padding-inline:8px}.recap{gap:8px}.recap dl{gap:14px;margin-left:0}.recap .smallbtn{margin-left:auto}}
 @media(max-width:440px){.head-tools{max-width:54%}.focus-bar form>label{min-width:36%}.focus-bar form>button{width:100%}.recap dl{width:100%;justify-content:space-between;order:2}.recap #exportStatus{order:3}}
 @media(prefers-reduced-transparency:reduce){main{backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* 記録とタスクの修正 */
+.focus-actions,.recap-actions{display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.recap-actions{margin-left:auto}.recap .recap-actions .smallbtn{margin-left:0}
+#cancelFocus{white-space:nowrap}
+.record-row{display:flex;flex-wrap:wrap;align-items:end;gap:6px 12px;padding:6px 0 10px;border-bottom:1px solid #8886}
+.record-row .field{margin:4px 0;flex:1 1 110px;min-width:0}
+.record-row input{width:100%;min-width:0;min-height:42px}
+.record-buttons{display:flex;flex:none}
+#recordRows .primaryaction{background:#e8eae4;color:#1b201c}
+#recordStatus:empty{display:none}
+.update-line{display:flex;align-items:center;gap:10px;margin-top:14px}#updateStatus:empty{display:none}
+@media(min-width:640px) and (max-width:819px) and (min-height:540px){.summary-row .recap{gap:4px 10px}.recap-actions .smallbtn{padding-block:3px}}

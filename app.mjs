@@ -17,14 +17,14 @@ function changeMode(m){version++;mode=m;busy=false;
   localStorage.setItem("desk-show-demo",m==="demo"?"on":"off");
   if(m!=="demo"){personalMode=m;localStorage.setItem("desk-mode",m);if(m==="local")G.forget()}
   data=initialData(m);errors={};refreshed={};render()}
-const stateMsg=s=>{$("feedback").textContent=s};const modalMsg=s=>{$("modalStatus").textContent=s};
+let undoTarget=null;const stateMsg=(s,undo=null)=>{$("feedback").textContent=s;undoTarget=undo;$("undoTask").hidden=!undo};const modalMsg=s=>{$("modalStatus").textContent=s};
 function openModal(name,html){modal=name;$("dialogTitle").textContent=name;$("body").innerHTML=html;modalMsg("");if(!$("dialog").open)$("dialog").showModal()}
 function closeModal(){if(recording()){modalMsg("録音を停止して保存してください。");return}if(writing){return}$("dialog").close()}
 $("close").onclick=closeModal;$("dialog").oncancel=e=>{if(recording()||writing){e.preventDefault();if(recording())modalMsg("録音を停止して保存してください。")}};$("dialog").onclose=()=>{modal="";release()};
 function travelKey(e){return "desk-travel-"+mode+"-"+e.id}
 function travel(e){const v=localStorage.getItem(travelKey(e));return v==="off"?null:v!==null?Number(v):null}
 function eventRow(e,now){const different=day(e.start)!==day(now);return (different?day(e.start).slice(5).replace("-","/")+" ":"")+(e.allDay?"終日":clock(e.start))}
-function taskRows(list,all=false){if(!list.length)return '<p class="empty">'+(mode==="google"&&!refreshed.tasks?"接続後にタスクを表示します。":"対象のタスクはありません。")+"</p>";return list.map(t=>{const i=data.tasks.indexOf(t),n=estimate(t);return '<div class="item"><button class="tick" data-task="'+i+'" aria-label="'+esc(t.title+"を完了")+'" '+(writing||busy||Boolean(t.completed)||mode==="google"&&!G.signedIn()?"disabled":"")+'><span>'+(t.completed?"✓":"")+'</span></button><span class="taskname">'+esc(t.title)+'</span><small>'+esc([all?t.due:"",n?n+"分":""].filter(Boolean).join(" · "))+'</small>'+(t.completed?'':'<button class="task-focus smallbtn" data-task-focus="'+i+'" aria-label="'+esc(t.title+"に25分集中")+'">集中</button>')+'</div>'}).join("")}
+function taskRows(list,all=false){if(!list.length)return '<p class="empty">'+(mode==="google"&&!refreshed.tasks?"接続後にタスクを表示します。":"対象のタスクはありません。")+"</p>";return list.map(t=>{const i=data.tasks.indexOf(t),n=estimate(t);return '<div class="item"><button class="tick" '+(t.completed?"data-reopen":"data-task")+'="'+i+'" aria-label="'+esc(t.title+(t.completed?"の完了を取り消す":"を完了"))+'" '+(writing||busy||mode==="google"&&!G.signedIn()?"disabled":"")+'><span>'+(t.completed?"✓":"")+'</span></button><span class="taskname">'+esc(t.title)+'</span><small>'+esc([all?t.due:"",n?n+"分":""].filter(Boolean).join(" · "))+'</small>'+(t.completed?'':'<button class="task-focus smallbtn" data-task-focus="'+i+'" aria-label="'+esc(t.title+"に25分集中")+'">集中</button>')+(all?'<button class="task-focus smallbtn" data-edit-task="'+i+'" aria-label="'+esc(t.title+"を編集")+'">編集</button>':"")+'</div>'}).join("")}
 function graph(now){const values=weekly(data.tasks,now),max=3*Math.ceil(Math.max(3,...values.map(x=>x.n))/3),points=values.map((x,i)=>[32+i*68,108-85*x.n/max]);const total=values.reduce((sum,item)=>sum+item.n,0);$("trendMetric").textContent=total+" 件";const path=points.map(p=>p.join(",")).join(" ");$("trend").innerHTML='<svg class="graphsvg" viewBox="0 0 466 139" role="img" aria-label="'+esc(values.map(x=>x.date+" "+x.n+"件").join("、"))+'"><defs><linearGradient id="wash" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#737674" stop-opacity=".55"/><stop offset="1" stop-color="#d7d9d6" stop-opacity=".1"/></linearGradient></defs>'+[0,1,2,3].map(i=>{const y=108-i*85/3;return '<line x1="32" x2="440" y1="'+y+'" y2="'+y+'" stroke="#555854" stroke-dasharray="3 4"/><text x="3" y="'+(y+4)+'">'+Math.round(max*i/3)+'</text>'}).join("")+'<polygon class="fill" points="32,108 '+path+' 440,108"/><polyline pathLength="1" points="'+path+'" stroke="#eeeFEB" stroke-width="2.3" fill="none"/>'+points.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="3.4" fill="#303230" stroke="#eeeFEB" stroke-width="2"/><text text-anchor="middle" x="'+x+'" y="132">'+values[i].date.slice(5).replace("-","/")+'</text>').join("")+"</svg>"}
 const colors=["#eeeFEB","#a1a39e","#666a65"];
 function allocation(now){const sums=scheduleAllocation(data.events,now),total=sums.reduce((a,b)=>a+b,0);let acc=0;const parts=sums.map((n,i)=>{const p=acc;acc+=total?n/total*100:0;return colors[i]+" "+p+"% "+acc+"%"});$("allocation").innerHTML='<div class="alloc"><div class="donut" style="background:'+(total?"conic-gradient("+parts.join(",")+")":colors[2])+'"><span>'+mins(total)+'</span></div><div class="legend">'+sums.map((n,i)=>'<div class="legendrow"><span class="dot" style="background:'+colors[i]+'"></span><b>'+groups[i]+"</b><span>"+mins(n)+"</span></div>").join("")+"</div></div>"}
@@ -146,10 +146,52 @@ async function settings(){
   $("local").onclick=()=>{changeMode("local");stateMsg("");closeModal()};
 }
 function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button></form>');$("due").value=day();$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
-async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。")}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
+async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。",{id:t.id,list:t.list,mode})}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
+// タスクの修正：完了の取り消し・編集・削除。Google連携中はGoogle側にも反映する。
+const findTask=ref=>data.tasks.find(x=>x.id===ref.id&&x.list===ref.list);
+function storeTasks(updated){if(mode==="demo")saveDemoTasks(updated);else localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}
+async function changeTask(t,remote,local,message,close=false){
+  if(!t||writing||busy)return;
+  if(mode==="google"&&!G.signedIn()){settings();return}
+  writing=true;if(!close)render();
+  try{
+    if(mode==="google")await remote();else storeTasks(local(data.tasks));
+    writing=false;if(close)closeModal();
+    if(mode==="google")await sync();else render();
+    if(!Object.keys(errors).length)stateMsg(message);
+  }catch(e){stateMsg(e.message);modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}
+  finally{writing=false;render()}
+}
+const reopen=t=>changeTask(t,()=>G.reopenTask(t),list=>list.map(x=>x===t?{...x,completed:null}:x),"完了を取り消しました。");
+const minutesNote=/目安\s*[:：]?\s*(\d{1,3})\s*分/;
+function editTask(t){
+  if(!t||writing||busy)return;
+  if(mode==="google"&&!G.signedIn()){settings();return}
+  openModal("タスクを編集",'<form id="editForm"><label class="field">タスク名<input required maxlength="300" id="editTitle"></label><label class="field">期限<input type="date" id="editDue"></label><label class="field">見込み時間（分）<input id="editMinutes" type="number" min="1" max="999" step="1"></label><button class="primaryaction" type="submit">保存する</button><button class="secondary" type="button" id="deleteTask">削除</button></form>');
+  const note=t.notes||"",before=note.match(minutesNote)?.[1]||"";
+  $("editTitle").value=t.title;$("editDue").value=t.due||"";$("editMinutes").value=before;
+  $("editForm").onsubmit=ev=>{
+    ev.preventDefault();
+    const title=$("editTitle").value.trim(),due=$("editDue").value,minutes=$("editMinutes").value;
+    if(!title){modalMsg("タスク名を入力してください。");return}
+    const label=minutes?"目安："+minutes+"分":"";
+    const notes=minutes===before?note:before?note.replace(minutesNote,label).trim():[label,note].filter(Boolean).join("\n");
+    const fields={};
+    if(title!==t.title)fields.title=title;
+    if(notes!==note)fields.notes=notes;
+    if(due!==(t.due||""))fields.due=due?due+"T00:00:00.000Z":null;
+    if(!Object.keys(fields).length){closeModal();return}
+    changeTask(t,()=>G.editTask(t,fields),list=>list.map(x=>x===t?{...x,title,notes,due}:x),"タスクを修正しました。",true);
+  };
+  $("deleteTask").onclick=ev=>{
+    if(!ev.target.dataset.armed){ev.target.dataset.armed="yes";ev.target.textContent="本当に削除する";modalMsg(mode==="google"?"Googleのタスクからも削除します。元には戻せません。":"削除すると元には戻せません。");return}
+    changeTask(t,()=>G.removeTask(t),list=>list.filter(x=>x!==t),"タスクを削除しました。",true);
+  };
+}
+$("undoTask").onclick=()=>{const ref=undoTarget;if(ref&&ref.mode===mode)reopen(findTask(ref))};
 function docs(e=nextEvent(data.events,Date.now())){openModal("会議資料",e?'<h3>'+esc(e.title)+'</h3><p class="note">'+eventRow(e,Date.now())+"　"+esc(e.location)+'</p><div class="data-list">'+(e.attachments?.map(a=>'<p>'+safeLink(a.url,a.title)+'</p>').join("")||"この予定に添付資料はありません。")+'</div><div class="inline-links">'+safeLink(e.meet,"会議に参加")+safeLink(e.url,"Googleカレンダーで開く")+'</div>':'<p>資料を表示する予定がありません。</p>')}
 function travelForm(e){if(!e)return;openModal("移動時間",'<p>'+esc(e.title)+'</p><p class="note">到着は予定の15分前として、出発時刻を計算します。地図の経路検索は行いません。</p><form id="tripForm"><label class="field">見込み移動時間（分）<input required id="trip" type="number" min="0" max="720" step="1"></label><button class="primaryaction">保存</button><button type="button" id="noTrip" class="secondary">移動なし</button></form>');$("trip").value=travel(e)??"";$("tripForm").onsubmit=ev=>{ev.preventDefault();localStorage.setItem(travelKey(e),String(Number($("trip").value)));closeModal();render()};$("noTrip").onclick=()=>{localStorage.setItem(travelKey(e),"off");closeModal();render()}}
-document.addEventListener("click",ev=>{const focusButton=ev.target.closest("[data-task-focus]");if(focusButton){const task=data.tasks[Number(focusButton.dataset.taskFocus)];if(task){if($("dialog").open)closeModal();document.dispatchEvent(new CustomEvent("desktaskfocus",{detail:task.title}))}return}const tr=ev.target.closest("[data-travel]");if(tr)travelForm(data.events[Number(tr.dataset.travel)]);const t=ev.target.closest("[data-task]"),e=ev.target.closest("[data-event]");if(t)complete(data.tasks[Number(t.dataset.task)]);if(e)docs(data.events[Number(e.dataset.event)])});
+document.addEventListener("click",ev=>{const focusButton=ev.target.closest("[data-task-focus]");if(focusButton){const task=data.tasks[Number(focusButton.dataset.taskFocus)];if(task){if($("dialog").open)closeModal();document.dispatchEvent(new CustomEvent("desktaskfocus",{detail:task.title}))}return}const back=ev.target.closest("[data-reopen]"),edit=ev.target.closest("[data-edit-task]");if(back){reopen(data.tasks[Number(back.dataset.reopen)]);return}if(edit){editTask(data.tasks[Number(edit.dataset.editTask)]);return}const tr=ev.target.closest("[data-travel]");if(tr)travelForm(data.events[Number(tr.dataset.travel)]);const t=ev.target.closest("[data-task]"),e=ev.target.closest("[data-event]");if(t)complete(data.tasks[Number(t.dataset.task)]);if(e)docs(data.events[Number(e.dataset.event)])});
 $("sampleMode").onclick=()=>{
   if(writing||busy)return;
   changeMode(mode==="demo"?personalMode:"demo");stateMsg("");

@@ -1,4 +1,4 @@
-import {day} from "./model.mjs";
+import {day, clock, midnight} from "./model.mjs";
 import {deadline, todayRecord} from "./focus-model.mjs";
 
 const $ = id => document.getElementById(id);
@@ -125,6 +125,78 @@ $("adjustFocus").onclick = () => {
 };
 $("focusForm").onsubmit = e => { e.preventDefault(); start($("focusTitle").value,$("focusChoice").value,$("focusTime").value); };
 $("finishFocus").onclick = () => {const active = read(activeKey); if(active) finish(active.id,false);};
+$("cancelFocus").onclick = async () => {
+  try {
+    await exclusive(() => {
+      localStorage.removeItem(activeKey);
+      $("focusNotice").textContent = "記録せずに終了しました。";
+      showTimer(null); updateRecap();
+    });
+  } catch { reportFailure(); }
+};
+
+// 今日の集中記録の修正：時刻の変更と削除。
+function todayLogs() {
+  return Object.keys(localStorage).filter(key => key.startsWith(historyPrefix))
+    .map(key => ({key,...read(key)}))
+    .filter(s => Number.isFinite(s.start) && Number.isFinite(s.end) && day(s.end) === day())
+    .sort((a,b) => a.start-b.start);
+}
+const withClock = (time,original) => {
+  const [h,m] = time.split(":").map(Number);
+  return midnight(original)+(60*h+m)*60000;
+};
+function armed(button,text,message) {
+  if (button.dataset.armed) return true;
+  button.dataset.armed = "yes"; button.textContent = text;
+  $("recordStatus").textContent = message;
+  return false;
+}
+function element(tag,props,...children) {
+  const el = Object.assign(document.createElement(tag),props);
+  el.append(...children); return el;
+}
+function drawRecords(message="") {
+  const logs = todayLogs();
+  $("recordStatus").textContent = message;
+  const rows = logs.map((log,i) => {
+    const from = element("input",{type:"time",required:true,value:clock(log.start)});
+    const to = element("input",{type:"time",required:true,value:clock(log.end)});
+    const remove = element("button",{type:"button",className:"secondary",textContent:"削除"});
+    const form = element("form",{className:"record-row"},
+      element("label",{className:"field"},(i+1)+"回目の開始",from),
+      element("label",{className:"field"},"終了",to),
+      element("div",{className:"record-buttons"},element("button",{className:"primaryaction",textContent:"保存"}),remove));
+    form.onsubmit = event => {
+      event.preventDefault();
+      const start = from.value === clock(log.start) ? log.start : withClock(from.value,log.start);
+      const end = to.value === clock(log.end) ? log.end : withClock(to.value,log.end);
+      if (start === log.start && end === log.end) { $("recordStatus").textContent = "時刻は変わっていません。"; return; }
+      if (end <= start) { $("recordStatus").textContent = "終了は開始より後の時刻にしてください。"; return; }
+      if (end > Date.now()) { $("recordStatus").textContent = "終了にこれからの時刻は指定できません。"; return; }
+      try { localStorage.setItem(log.key,JSON.stringify({start,end})); drawRecords("記録を修正しました。"); }
+      catch { $("recordStatus").textContent = "端末に記録できませんでした。"; }
+    };
+    remove.onclick = () => {
+      if (!armed(remove,"本当に削除","この記録を削除します。元には戻せません。")) return;
+      localStorage.removeItem(log.key); drawRecords("記録を削除しました。");
+    };
+    return form;
+  });
+  if (!rows.length) rows.push(element("p",{textContent:"今日の記録はまだありません。"}));
+  else if (rows.length > 1) {
+    const all = element("button",{type:"button",className:"secondary",textContent:"今日の記録をすべて削除"});
+    all.onclick = () => {
+      if (!armed(all,"本当にすべて削除する","今日の記録をすべて削除します。元には戻せません。")) return;
+      logs.forEach(log => localStorage.removeItem(log.key)); drawRecords("今日の記録をすべて削除しました。");
+    };
+    rows.push(all);
+  }
+  $("recordRows").replaceChildren(...rows);
+  updateRecap();
+}
+$("editRecords").onclick = () => { drawRecords(); $("recordDialog").showModal(); };
+$("closeRecords").onclick = () => $("recordDialog").close();
 document.addEventListener("desktaskfocus",e => start(e.detail,"25",""));
 document.addEventListener("deskschedule",updateSchedule);
 document.addEventListener("visibilitychange",() => { if(!document.hidden){ tick(); updateSchedule(); } });

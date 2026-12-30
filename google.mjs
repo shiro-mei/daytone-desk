@@ -18,5 +18,8 @@ export async function readCalendar(start,end){
 }
 export async function readTasks(){const lists=await pages(TASK+"/users/@me/lists",{maxResults:"100"});const items=await mapLimited(lists,async l=>(await pages(TASK+"/lists/"+encodeURIComponent(l.id)+"/tasks",{showCompleted:"true",showHidden:"true",showAssigned:"true",maxResults:"100"})).filter(t=>!t.deleted).map(t=>({id:t.id,list:l.id,title:t.title||"無題",notes:t.notes||"",due:t.due?.slice(0,10)||"",completed:t.status==="completed"?t.completed||t.updated:null})));return {lists,tasks:items.flat()}}
 export const finishTask=t=>request(TASK+"/lists/"+encodeURIComponent(t.list)+"/tasks/"+encodeURIComponent(t.id),{method:"PATCH",body:JSON.stringify({status:"completed"})});
+export const reopenTask=t=>request(TASK+"/lists/"+encodeURIComponent(t.list)+"/tasks/"+encodeURIComponent(t.id),{method:"PATCH",body:JSON.stringify({status:"needsAction"})});
+export const editTask=(t,fields)=>request(TASK+"/lists/"+encodeURIComponent(t.list)+"/tasks/"+encodeURIComponent(t.id),{method:"PATCH",body:JSON.stringify(fields)});
+export const removeTask=t=>request(TASK+"/lists/"+encodeURIComponent(t.list)+"/tasks/"+encodeURIComponent(t.id),{method:"DELETE"});
 export const insertTask=(list,task)=>request(TASK+"/lists/"+encodeURIComponent(list)+"/tasks",{method:"POST",body:JSON.stringify(task)});
 
