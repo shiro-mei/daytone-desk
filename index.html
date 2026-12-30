@@ -12,7 +12,7 @@
 <label id="timeWrap" hidden>終了時刻（日本時間）<input type="time" id="focusTime"></label><button class="focus-primary">集中を始める</button></form></details>
 <div id="activeFocus" hidden><div><small>集中している作業</small><p id="activeTitle"></p></div><span class="focus-actions"><button class="smallbtn" id="cancelFocus" type="button">記録せずやめる</button><button class="smallbtn" id="finishFocus">終了して記録</button></span></div>
 <p id="focusNotice" role="status"></p></section>
-<div class="side-stack"><div class="event-card event-info"><h2>次の予定</h2><div id="event"></div><div id="weekDates" class="week-dates" aria-label="今週の日付"></div></div>
+<div class="side-stack"><div class="event-card event-info"><h2>次の予定</h2><div id="event"></div><div class="month" role="group" aria-labelledby="monthTitle"><div class="month-head"><h3 id="monthTitle" aria-live="polite"></h3><button type="button" id="monthToday" class="smallbtn" hidden>今月に戻る</button><button type="button" id="monthPrev" class="month-move" aria-label="前の月">‹</button><button type="button" id="monthNext" class="month-move" aria-label="次の月">›</button></div><div id="monthDays"></div></div></div>
 <section class="card tasks-card today-card"><div class="row"><h2><i data-icon="check"></i>今日のタスク</h2><button id="allTasks" class="smallbtn">一覧</button></div><div id="tasks"></div><button id="addFirstTask" class="smallbtn" hidden>タスクを追加</button></section>
 <section class="card timeline"><div class="row"><h2>1週間の予定</h2></div><div id="dayTabs" role="group" aria-label="日付を選ぶ" hidden></div><div id="timeline"></div></section>
 <section class="card tasks-card week-card"><div class="row"><h2><i data-icon="calendar"></i>今週のタスク</h2><small>明日から6日間</small></div><div id="weekTasks"></div></section></div></div>

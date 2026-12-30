@@ -109,19 +109,31 @@ function updateDial(event, departure, now) {
   document.querySelector(".day-ruler").style.setProperty("--now",((now-midnight(now))/DAY*100)+"%");
   $("orbit").dispatchEvent(new Event("countdownchange"));
 }
-function renderWeek(now) {
-  const container=$("weekDates"), today=day(now);
-  if(container.dataset.today===today)return;
-  const weekDay=new Date(today+"T00:00:00Z").getUTCDay();
-  const monday=midnight(now)-((weekDay+6)%7)*DAY;
-  container.replaceChildren(...["月","火","水","木","金","土","日"].map((name,i)=>{
-    const date=day(monday+i*DAY), tile=document.createElement("time"), number=document.createElement("b");
-    tile.dateTime=date;tile.textContent=name;tile.setAttribute("aria-label",date+" "+name+"曜日");
-    if(date===today)tile.setAttribute("aria-current","date");
-    number.textContent=String(Number(date.slice(-2)));tile.append(number);return tile;
+let shownMonth="";
+// 月曜始まりの月間カレンダー。shownMonthが空のときは今月を表示し、月が変われば自動で進む。
+function renderMonth(now=Date.now()) {
+  const box=$("monthDays"), today=day(now), month=shownMonth||today.slice(0,7);
+  if(box.dataset.drawn===today+month)return;
+  const [y,m]=month.split("-").map(Number), first=Date.UTC(y,m-1,1), lead=(new Date(first).getUTCDay()+6)%7;
+  const total=Math.ceil((lead+new Date(Date.UTC(y,m,0)).getUTCDate())/7)*7;
+  $("monthTitle").textContent=y+"年"+m+"月";
+  $("monthToday").hidden=month===today.slice(0,7);
+  box.replaceChildren(...["月","火","水","木","金","土","日"].map(name=>Object.assign(document.createElement("span"),{textContent:name})),...Array.from({length:total},(_,i)=>{
+    const date=new Date(first+(i-lead)*DAY).toISOString().slice(0,10), cell=document.createElement("time"), number=document.createElement("b");
+    cell.dateTime=date;number.textContent=String(Number(date.slice(-2)));cell.append(number);
+    if(date.slice(0,7)!==month)cell.className="is-other";
+    if(date===today){cell.setAttribute("aria-current","date");cell.setAttribute("aria-label","今日 "+Number(date.slice(5,7))+"月"+number.textContent+"日");}
+    return cell;
   }));
-  container.dataset.today=today;
+  box.dataset.drawn=today+month;
 }
+function moveMonth(step){
+  const [y,m]=(shownMonth||day().slice(0,7)).split("-").map(Number), next=new Date(Date.UTC(y,m-1+step,1)).toISOString().slice(0,7);
+  shownMonth=next===day().slice(0,7)?"":next;renderMonth();
+}
+$("monthPrev").onclick=()=>moveMonth(-1);
+$("monthNext").onclick=()=>moveMonth(1);
+$("monthToday").onclick=()=>{shownMonth="";renderMonth();};
 $("addFirstTask").onclick=()=>addTask();
 function render(){const now=Date.now();$("clock").textContent=clock(now);$("date").textContent=new Date(now).toLocaleDateString("ja-JP",{month:"long",day:"numeric",weekday:"short",timeZone:"Asia/Tokyo"});$("source").textContent=mode==="local"?"この端末のタスク":"Google · "+(busy?"更新中":!G.signedIn()?(clientId?"要接続":"未接続"):Object.keys(errors).length?"一部未更新":refreshed.tasks?"最終更新 "+clock(refreshed.tasks):"接続中");$("connect").textContent=G.signedIn()?"連携設定":"Google連携";$("sync").hidden=mode!=="google";$("sync").disabled=busy||writing;$("add").disabled=writing||busy;
  const e=nextEvent(data.events,now),trip=e?travel(e):null,depart=e&&trip!==null?e.start-(trip+15)*60000:null,minutes=e?Math.max(0,Math.floor(((depart??e.start)-now)/60000)):null,tip=e&&day(e.start)===day(now)?suggestion(data.tasks,minutes??0,now):null;
@@ -132,8 +144,7 @@ function render(){const now=Date.now();$("clock").textContent=clock(now);$("date
  $("orbit").dataset.nextLabel=departure>now?"次の出発まで":"次の予定まで";
  $("orbit").dataset.completed=mode!=="google"||refreshed.tasks?String(weekly(data.tasks,now).at(-1).n):"";
  document.dispatchEvent(new Event("deskschedule"));
- renderWeek(now);
- $("weekDates").hidden=Boolean(e);
+ renderMonth(now);
  updateDial(e,depart,now);
  $("event").innerHTML=e?'<div class="event-name"><time>'+eventRow(e,now)+'</time><span class="event-title">'+esc(e.title)+'</span></div><div class="meta">'+esc(e.location||"場所の指定なし")+'</div><div class="event-foot"><span class="accent">'+(e.start<=now?"進行中":depart!==null?clock(depart)+" 出発"+(depart<=now?" · 出発時刻を過ぎました":""):"開始 "+clock(e.start))+'</span>'+safeLink(e.meet,"会議に参加")+(e.start>now?'<button class="smallbtn" data-travel="'+data.events.indexOf(e)+'">移動設定</button>':"")+'</div>'+(tip?'<div class="tip">今できること · '+esc(tip.title)+"（"+estimate(tip)+"分）</div>":""):'<p class="empty">'+(mode==="google"&&!refreshed.calendar?"Google連携後に予定を表示します。":mode==="local"?"Google連携で次の予定を表示できます。":"1週間以内に時間指定の予定はありません。")+"</p>";
  drawTasks(now);
