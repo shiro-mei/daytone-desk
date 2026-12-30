@@ -64,9 +64,7 @@ body::before{background:linear-gradient(125deg,#fafaf7a6,#eeefea75),url("./concr
 @media(max-width:639px),(max-height:539px){#tasks.week{max-height:320px;overflow-y:auto}}
 .timeline .row{gap:6px}.timeline .row h2{margin-right:auto;white-space:nowrap}.timeline .row .smallbtn{flex:none;padding-block:3px}
 #timeline .task-day{grid-column:1/-1;width:100%}
-.day-strip .timeline #timeline.week{gap:0}#timeline.week .moment{padding-block:3px;min-height:30px}#timeline.week .task-day{margin:5px 0 0}
 .week-events .moment{display:flex;align-items:baseline;gap:10px;width:100%;text-align:start;min-height:40px;font-size:.94rem;color:inherit;background:transparent;border:0;border-bottom:1px solid #8885;border-radius:0}
 .week-events .moment time{flex:none;min-width:3.2em;color:inherit}.week-events .moment-title{white-space:normal;overflow-wrap:anywhere}
 .week-events .moment[aria-current="true"]{background:#8883}
 .week-events .task-day{color:inherit;font-weight:600;font-size:.84rem;margin-top:16px}
-@media(max-height:539px){.day-strip .timeline #timeline.week{max-height:230px;overflow-y:auto}}

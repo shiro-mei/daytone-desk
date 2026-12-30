@@ -1,5 +1,5 @@
 import {ownerSetup,siteConfig} from "./config.mjs";
-import {DAY,day,clock,midnight,mins,estimate,nextEvent,dueTasks,suggestion,weekTasks,groups,scheduleAllocation,weekly} from "./model.mjs";
+import {DAY,day,clock,midnight,estimate,nextEvent,dueTasks,suggestion,weekTasks,weekly} from "./model.mjs";
 import * as G from "./google.mjs";import {memoPanel,recording,release} from "./memos.mjs";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -46,21 +46,20 @@ function drawTimeline(now,next){
 function eventDays(now,next,length){
   const start=midnight(now);
   // 前の日から続く予定は、開始時刻ではなく「続き」と表示する。
-  const row=(x,from)=>'<button class="moment" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'"><time>'+(x.allDay?"終日":x.start<from?"続き":clock(x.start))+'</time><span class="moment-title">'+esc(x.title)+"</span></button>";
-  return Array.from({length},(_,i)=>{
-    const from=start+i*DAY,events=data.events.filter(x=>x.start<from+DAY&&x.end>from);
-    if(!events.length)return "";
-    return (length>1?'<p class="task-day">'+(i===0?"今日 ":i===1?"明日 ":"")+shortDate(day(from))+" · "+events.length+"件</p>":"")+events.map(x=>row(x,from)).join("");
-  }).join("");
+  const row=(x,from)=>{
+    const end=!x.allDay&&x.end<=from+DAY?"–"+clock(x.end):"";
+    return '<button class="moment" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'"><time>'+(x.allDay?"終日":x.start<from?"続き":clock(x.start))+(end?'<span class="until">'+end+"</span>":"")+'</time><span class="moment-title">'+esc(x.title)+"</span>"+(x.location?'<small class="moment-place">'+esc(x.location)+"</small>":"")+"</button>";
+  };
+  const days=Array.from({length},(_,i)=>{const from=start+i*DAY;return {i,from,events:data.events.filter(x=>x.start<from+DAY&&x.end>from)}});
+  if(!days.some(d=>d.events.length))return "";
+  if(length===1)return days[0].events.map(x=>row(x,days[0].from)).join("");
+  return days.map(({i,from,events})=>'<section class="day-column'+(events.length?"":" no-events")+(i===0?" is-today":"")+'"><p class="task-day">'+(i===0?"今日 ":i===1?"明日 ":"")+shortDate(day(from))+'<span class="day-count"> · '+events.length+"件</span></p>"+events.map(x=>row(x,from)).join("")+"</section>").join("");
 }
 function showEvents(){
   const now=Date.now();
   openModal("1週間の予定",'<div class="week-events">'+(eventDays(now,nextEvent(data.events,now),7)||'<p class="empty">'+(mode==="google"&&refreshed.calendar?"1週間の予定はありません。":"Google連携後に予定を表示します。")+"</p>")+"</div>");
 }
 function taskRows(list,all=false){if(!list.length)return '<p class="empty">'+(mode==="google"&&!refreshed.tasks?"接続後にタスクを表示します。":"対象のタスクはありません。")+"</p>";return list.map(t=>{const i=data.tasks.indexOf(t),n=estimate(t);return '<div class="item"><button class="tick" '+(t.completed?"data-reopen":"data-task")+'="'+i+'" aria-label="'+esc(t.title+(t.completed?"の完了を取り消す":"を完了"))+'" '+(writing||busy||mode==="google"&&!G.signedIn()?"disabled":"")+'><span>'+(t.completed?"✓":"")+'</span></button><span class="taskname">'+esc(t.title)+'</span><small>'+esc([all?t.due:t.due&&t.due<day()&&taskRange==="today"?"期限切れ":"",n?n+"分":""].filter(Boolean).join(" · "))+'</small>'+(t.completed?'':'<button class="task-focus smallbtn" data-task-focus="'+i+'" aria-label="'+esc(t.title+"に25分集中")+'">集中</button>')+(all?'<button class="task-focus smallbtn" data-edit-task="'+i+'" aria-label="'+esc(t.title+"を編集")+'">編集</button>':"")+'</div>'}).join("")}
-function graph(now){const values=weekly(data.tasks,now),max=3*Math.ceil(Math.max(3,...values.map(x=>x.n))/3),points=values.map((x,i)=>[32+i*68,108-85*x.n/max]);const total=values.reduce((sum,item)=>sum+item.n,0);$("trendMetric").textContent=total+" 件";const path=points.map(p=>p.join(",")).join(" ");$("trend").innerHTML='<svg class="graphsvg" viewBox="0 0 466 139" role="img" aria-label="'+esc(values.map(x=>x.date+" "+x.n+"件").join("、"))+'"><defs><linearGradient id="wash" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#737674" stop-opacity=".55"/><stop offset="1" stop-color="#d7d9d6" stop-opacity=".1"/></linearGradient></defs>'+[0,1,2,3].map(i=>{const y=108-i*85/3;return '<line x1="32" x2="440" y1="'+y+'" y2="'+y+'" stroke="#555854" stroke-dasharray="3 4"/><text x="3" y="'+(y+4)+'">'+Math.round(max*i/3)+'</text>'}).join("")+'<polygon class="fill" points="32,108 '+path+' 440,108"/><polyline pathLength="1" points="'+path+'" stroke="#eeeFEB" stroke-width="2.3" fill="none"/>'+points.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="3.4" fill="#303230" stroke="#eeeFEB" stroke-width="2"/><text text-anchor="middle" x="'+x+'" y="132">'+values[i].date.slice(5).replace("-","/")+'</text>').join("")+"</svg>"}
-const colors=["#eeeFEB","#a1a39e","#666a65"];
-function allocation(now){const sums=scheduleAllocation(data.events,now),total=sums.reduce((a,b)=>a+b,0);let acc=0;const parts=sums.map((n,i)=>{const p=acc;acc+=total?n/total*100:0;return colors[i]+" "+p+"% "+acc+"%"});$("allocation").innerHTML='<div class="alloc"><div class="donut" style="background:'+(total?"conic-gradient("+parts.join(",")+")":colors[2])+'"><span>'+mins(total)+'</span></div><div class="legend">'+sums.map((n,i)=>'<div class="legendrow"><span class="dot" style="background:'+colors[i]+'"></span><b>'+groups[i]+"</b><span>"+mins(n)+"</span></div>").join("")+"</div></div>"}
 function updateDial(event, departure, now) {
   const started = event && event.start <= now;
   const target = started ? event.end : departure ?? event?.start;
@@ -100,9 +99,9 @@ function render(){const now=Date.now();$("clock").textContent=clock(now);$("date
  $("weekDates").hidden=Boolean(e);
  updateDial(e,depart,now);
  $("event").innerHTML=e?'<div class="event-name"><time>'+eventRow(e,now)+'</time><span class="event-title">'+esc(e.title)+'</span></div><div class="meta">'+esc(e.location||"場所の指定なし")+'</div><div class="event-foot"><span class="accent">'+(e.start<=now?"進行中":depart!==null?clock(depart)+" 出発"+(depart<=now?" · 出発時刻を過ぎました":""):"開始 "+clock(e.start))+'</span>'+safeLink(e.meet,"会議に参加")+(e.start>now?'<button class="smallbtn" data-travel="'+data.events.indexOf(e)+'">移動設定</button>':"")+'</div>'+(tip?'<div class="tip">今できること · '+esc(tip.title)+"（"+estimate(tip)+"分）</div>":""):'<p class="empty">'+(mode==="google"&&!refreshed.calendar?"Google連携後に予定を表示します。":mode==="local"?"Google連携で次の予定を表示できます。":"1週間以内に時間指定の予定はありません。")+"</p>";
- drawTasks(now);graph(now);allocation(now);
+ drawTasks(now);
  drawTimeline(now,e);
- if(mode==="google"){if(!refreshed.tasks){$("trendMetric").textContent="";$("trend").innerHTML='<p class="empty">タスクの取得後に表示します。</p>'}if(!refreshed.calendar){$("allocation").innerHTML='<p class="empty">予定の取得後に表示します。</p>';$("timeline").innerHTML='<span class="meta">予定を未取得</span>'}}
+ if(mode==="google"&&!refreshed.calendar)$("timeline").innerHTML='<span class="meta">予定を未取得</span>';
  if(modal==="タスク一覧")showTasks()
 }
 function showTasks(){const now=Date.now(),due=dueTasks(data.tasks,now),later=data.tasks.filter(t=>!t.completed&&t.due>day(now)),done=data.tasks.filter(t=>t.completed&&day(t.completed)===day(now));openModal("タスク一覧",[["今日・期限超過・期限なし",due],["今後",later],["本日完了",done]].map(([s,l])=>'<p class="task-group">'+s+" · "+l.length+'</p>'+taskRows(l,true)).join(""))}

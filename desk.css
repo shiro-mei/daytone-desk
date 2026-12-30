@@ -354,3 +354,44 @@ main > .music-card { border-radius: 15px; }
   .dial-head .focus-settings-prefix { display: none; }
   #viewDialog { max-height: calc(100dvh - 44px); overflow: auto; }
 }
+
+/* 予定を横いっぱいに大きく表示する。 */
+.day-strip { grid-template-columns: minmax(0,1fr) !important; }
+.day-strip > .timeline { grid-column: 1 !important; grid-row: 1 !important; container-type: inline-size; }
+.timeline .row h2 { font-size: 1rem; }
+.day-strip .timeline #timeline { grid-template-columns: minmax(0,1fr); gap: 2px; }
+#timeline .moment { width: 100%; font-size: .98rem; min-height: 40px; align-items: baseline; gap: 12px; }
+#timeline .moment time { min-width: 3.2em; }
+#timeline .until { color: var(--muted); }
+#timeline:not(.week) .moment time { min-width: 7.2em; }
+.moment-place { color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#timeline .moment-title { flex: 0 1 auto; }
+.no-events { display: none; }
+.day-column { min-width: 0; }
+#timeline.week .moment { font-size: .88rem; min-height: 34px; padding-block: 4px; }
+#timeline.week :is(.until,.moment-place), .week-events .until { display: none; }
+@container (min-width: 660px) {
+  .day-strip .timeline #timeline.week { grid-template-columns: repeat(7,minmax(0,1fr)); gap: 0; }
+  #timeline.week .day-column { display: block; min-height: 100%; padding: 0 6px; border-left: 1px solid var(--line); }
+  #timeline.week .day-column:first-child { border-left: 0; padding-left: 0; }
+  #timeline.week .task-day { margin: 2px 0 6px; font-size: .76rem; white-space: nowrap; }
+  #timeline.week .is-today .task-day { color: var(--ink); font-weight: 650; }
+  #timeline.week .day-count { display: none; }
+  #timeline.week .moment { display: grid; gap: 1px; padding: 5px 6px; margin-bottom: 4px; border-radius: 7px; background: #ffffff12; font-size: .8rem; }
+  #timeline.week .moment[aria-current="true"] { background: #c7ecf42e; }
+  #timeline.week .moment time { margin: 0; min-width: 0; font-size: .72rem; }
+  #timeline.week .moment-title { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  [data-theme="glass"] #timeline.week .moment { background: #26322c14; }
+}
+@media (min-width: 640px) and (min-height: 540px) {
+  html:not([data-privacy="on"]) main { grid-template-rows: auto auto minmax(0,2.05fr) auto minmax(0,1.68fr) minmax(0,.77fr) auto; }
+}
+@media (min-width: 740px) and (min-height: 960px) and (max-aspect-ratio: 4/5) {
+  html:not([data-privacy="on"]) main { grid-template-rows: auto auto minmax(0,2.95fr) auto minmax(0,1.6fr) minmax(0,.77fr) auto auto; }
+}
+@media (max-width: 639px), (max-height: 539px) {
+  .day-strip .timeline #timeline { max-height: 420px; overflow-y: auto; }
+}
+.day-strip > .timeline { gap: 2px; justify-content: flex-start; }
+.day-strip > .timeline .row { margin: 0; }
+@container (max-width: 480px) { #timeline .moment-place { display: none; } #timeline:not(.week) .moment time { min-width: 6.6em; } }
