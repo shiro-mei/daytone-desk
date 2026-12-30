@@ -54,7 +54,6 @@ function drawTimeline(now,next){
     box.innerHTML='<p class="empty">'+(mode==="google"?"Google連携後に1週間の予定を表示します。":"Google連携で1週間の予定を表示できます。")+"</p>";return;
   }
   const start=midnight(now),HOUR=3600000,tabItems=[];
-  const color=x=>/^#[0-9a-f]{6}$/i.test(x.color||"")?' style="--event:'+x.color+'"':"";
   const html=Array.from({length:7},(_,i)=>{
     const from=start+i*DAY,events=data.events.filter(x=>x.start<from+DAY&&x.end>from),timed=events.filter(x=>!x.allDay);
     // ふだんの時間帯の外に予定や現在時刻があれば、その日だけ時間軸を広げる。
@@ -64,10 +63,10 @@ function drawTimeline(now,next){
     const y=t=>(t-from-first*HOUR)/HOUR*hourHeight;
     const boxes=placeEvents(timed.map(x=>{const top=y(Math.max(x.start,from));return {x,top,bottom:Math.max(top+hourHeight/2,y(Math.min(x.end,from+DAY)))}})).map(({x,top,bottom,lane,count})=>{
       const height=bottom-top-2,time=clock(x.start)+"–"+clock(x.end);
-      return '<button class="event-box'+(height<36?" is-short":"")+(x.end<=now?" is-past":"")+'" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'" aria-label="'+esc(time+" "+x.title)+'" style="top:'+top.toFixed(1)+"px;height:"+height.toFixed(1)+"px;left:"+(lane/count*100).toFixed(2)+"%;width:calc("+(100/count).toFixed(2)+'% - 3px)"><span class="event-fill"'+color(x)+'><b>'+esc(x.title)+"</b><small>"+esc(time+(x.location?" · "+x.location:""))+"</small></span></button>";
+      return '<button class="event-box'+(height<36?" is-short":"")+(x.end<=now?" is-past":"")+'" data-event="'+data.events.indexOf(x)+'" aria-current="'+(x===next)+'" aria-label="'+esc(time+" "+x.title)+'" style="top:'+top.toFixed(1)+"px;height:"+height.toFixed(1)+"px;left:"+(lane/count*100).toFixed(2)+"%;width:calc("+(100/count).toFixed(2)+'% - 3px)"><span class="event-fill"><b>'+esc(x.title)+"</b><small>"+esc(time+(x.location?" · "+x.location:""))+"</small></span></button>";
     }).join("");
     const hours=Array.from({length:last-first+1},(_,h)=>'<span class="hour-line" style="top:'+h*hourHeight+'px"><time>'+(first+h)+":00</time></span>").join("");
-    const allDay=events.filter(x=>x.allDay).map(x=>'<button class="all-day" data-event="'+data.events.indexOf(x)+'"'+color(x)+">"+esc(x.title)+"</button>").join("");
+    const allDay=events.filter(x=>x.allDay).map(x=>'<button class="all-day" data-event="'+data.events.indexOf(x)+'">'+esc(x.title)+"</button>").join("");
     tabItems.push('<button type="button" data-day="'+i+'"'+(events.length?' class="has-events"':"")+' aria-label="'+esc(shortDate(day(from))+" 予定"+events.length+"件")+'"><small>'+"日月火水木金土"[new Date(day(from)+"T00:00:00Z").getUTCDay()]+"</small><b>"+Number(day(from).slice(-2))+"</b></button>");
     return '<section class="cal-day" data-first="'+first+'"><header><p>'+(i===0?"今日 ":i===1?"明日 ":"")+shortDate(day(from))+"</p>"+(allDay?'<div class="all-days">'+allDay+"</div>":"")+'</header><div class="cal-grid" style="height:'+(last-first)*hourHeight+'px">'+hours+'<div class="event-area">'+boxes+"</div></div></section>";
   }).join("");
