@@ -98,6 +98,33 @@ $("countForm").onsubmit = event => {
   if (!store(key, list)) return;
   setForm(); drawPanel(); drawList(found ? "修正しました。" : "「" + name + "」を追加しました。");
 };
+// 「2027/3/10 修学旅行」「2027-01-15 締切 LP納品」の形を1行ずつ読む。
+function parseLine(line) {
+  const match = line.normalize("NFKC").match(/^(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})日?\s+(.+)$/);
+  if (!match) return null;
+  // 名前は入力された文字のまま残す。
+  const date = match[1] + "-" + match[2].padStart(2, "0") + "-" + match[3].padStart(2, "0"), rest = line.replace(/^\S+\s+/, "");
+  const deadline = /^締切\s+/.test(rest), name = rest.replace(/^締切\s+/, "").trim().slice(0, 60);
+  return validDate(date) && name ? {name, date, kind:deadline ? "deadline" : "event", yearly:false} : null;
+}
+$("countBulkAdd").onclick = () => {
+  const lines = $("countLines").value.split("\n").map(x => x.trim()).filter(Boolean), list = read(), rest = [];
+  let added = 0, same = 0, full = false;
+  if (!lines.length) { say("追加する内容を入力してください。"); return; }
+  for (const line of lines) {
+    const item = parseLine(line);
+    if (!item) { rest.push(line); continue; }
+    if (list.some(x => x.name === item.name && x.date === item.date)) { same++; continue; }
+    if (list.length >= limit) { full = true; rest.push(line); continue; }
+    list.push({id:crypto.randomUUID(), ...item}); added++;
+  }
+  if (added && !store(key, list)) return;
+  // 追加できなかった行だけを残し、その場で直せるようにする。
+  $("countLines").value = rest.join("\n");
+  if (added) drawPanel();
+  drawList([added + "件を追加しました。", same ? same + "件は登録済みでした。" : "", rest.length ? rest.length + "件は追加できませんでした。" + (full ? "登録は" + limit + "件までです。" : "日付と名前を確認してください。") : ""].join(""));
+  if (!rest.length) $("countBulk").open = false;
+};
 $("countKind").onchange = () => { $("countYearlyWrap").hidden = $("countKind").value !== "event"; };
 $("countCancel").onclick = () => { setForm(); say(""); };
 for (const [id, name] of [["countYear", "year"], ["countSchool", "school"]]) $(id).onchange = event => { if (store(yearKey, {...yearChoice(), [name]:event.target.checked})) drawPanel(); };
