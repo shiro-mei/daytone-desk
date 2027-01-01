@@ -40,7 +40,7 @@ const yearChoice = () => ({year:true, school:true, ...load(yearKey, {})});
 const amount = left => left === 0 ? [el("b", {textContent:"今日"})] : left < 0 ? [el("b", {textContent:String(-left)}), "日超過"] : ["あと", el("b", {textContent:String(left)}), "日"];
 
 // 追加・修正したカードが見える位置まで動かす。
-function reveal(id) { const card = [...$("countCards").children].find(x => x.dataset.id === id); if (card) { showCard(card); markMore(); } }
+function reveal(id) { const card = [...$("countCards").children].find(x => x.dataset.id === id); if (card && hiddenCards().some(x => x.card === card)) { showCard(card); markMore(); } }
 function drawPanel() {
   const choice = yearChoice(), items = withDays().filter(x => x.left >= 0 || x.kind === "deadline");
   const cards = items.map(x => {
@@ -51,12 +51,15 @@ function drawPanel() {
     card.dataset.id = x.id; card.onclick = () => open(x.id);
     return card;
   });
+  const yearBox = el("div", {className:"count-years"});
   for (const y of years()) if (choice[y.id]) {
     const bar = el("span", {className:"count-bar"}, el("i"));
     bar.firstChild.style.width = y.percent + "%";
-    cards.push(el("div", {className:"count-card is-year"}, el("span", {className:"count-name", textContent:y.name}), el("span", {className:"count-days"}, "残り", el("b", {textContent:String(y.left)}), "日"), bar, el("small", {textContent:y.percent + "% 経過"})));
+    yearBox.append(el("div", {className:"count-card is-year"}, el("span", {className:"count-name", textContent:y.name}), el("span", {className:"count-days"}, "残り", el("b", {textContent:String(y.left)}), "日"), bar, el("small", {textContent:y.percent + "% 経過"})));
   }
   if (!items.length) cards.unshift(el("p", {className:"empty", textContent:"締切やイベントを追加すると、残り日数が出ます。"}));
+  // 今年・年度を左端に置き、締切とイベントをその右に並べる。
+  if (yearBox.children.length) cards.unshift(yearBox);
   $("countCards").replaceChildren(...cards);
   $("countTotal").textContent = items.length ? items.length + "件" : "";
   markMore();

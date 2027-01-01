@@ -466,6 +466,7 @@ html main .summary-row { grid-template-columns: minmax(0,1fr) !important; gap: v
 .count-card.is-near small { color: #4a4a4a; }
 .count-bar { display: block; height: 3px; margin: 2px 0; border-radius: 3px; background: #ffffff26; overflow: hidden; }
 .count-bar i { display: block; height: 100%; background: #e5e5e5; }
+.count-years { display: contents; }
 #countForm h3 { margin: 0; font-size: .95rem; overflow-wrap: anywhere; }
 .count-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
 .count-fields :is(input,select) { width: 100%; min-width: 0; }
@@ -513,7 +514,23 @@ html main .summary-row { grid-template-columns: minmax(0,1fr) !important; gap: v
 @media (max-width: 639px) { .month-move { height: 40px; width: 44px; } }
 @media (min-width: 640px) and (min-height: 540px) and (max-height: 860px) { .instrument .event-info { padding-block: 9px 7px; } .month { margin-top: 5px; padding-top: 2px; } }
 /* iPadと高さが少ない画面：カウントダウンは1段にして横にスクロールする。 */
-@media (min-width: 950px) and (min-height: 540px) and (max-height: 860px), (min-width: 640px) and (min-height: 700px) and (max-aspect-ratio: 9/10) { #countCards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(172px,200px); overflow: auto hidden; } #countCards .empty { grid-column: auto; } }
+@media (min-width: 950px) and (min-height: 540px) and (max-height: 860px), (min-width: 640px) and (min-height: 700px) and (max-aspect-ratio: 9/10) {
+  #countCards { display: flex; overflow: auto hidden; }
+  #countCards > .count-card { flex: 1 0 172px; max-width: 200px; }
+  #countCards .empty { flex: 0 1 200px; }
+  .count-years { display: flex; flex: none; gap: 6px; }
+  .count-years .count-card { width: 128px; }
+}
+/* iPad縦：今年と年度を上下に重ねて幅を節約する。 */
+@media (min-width: 640px) and (min-height: 700px) and (max-aspect-ratio: 9/10) {
+  .count-years { flex-direction: column; gap: 4px; }
+  .count-years .count-card { display: grid; grid-template-columns: auto auto; justify-content: space-between; align-content: center; align-items: baseline; gap: 2px 8px; width: 150px; height: 36px; padding: 2px 8px; border-radius: 9px; }
+  .count-years .count-name { font-size: .72rem; }
+  .count-years .count-days { font-size: .68rem; }
+  .count-years .count-days b { font-size: 1rem; }
+  .count-years .count-bar { grid-column: 1/-1; margin: 0; }
+  .count-years small { display: none; }
+}
 @media (min-width: 640px) and (min-height: 540px) and (max-height: 760px) { #monthDays { grid-auto-rows: minmax(17px,1fr); } #monthDays b { line-height: 17px; } }
 @media (min-width: 640px) and (max-width: 1100px) and (min-height: 960px) { #monthDays { grid-auto-rows: minmax(17px,1fr); } #monthDays b { line-height: 20px; } .month { margin-top: 4px; padding-top: 2px; } }
 #countBulk { margin-top: 12px; padding: 8px 0; border-top: 1px solid #8886; }
