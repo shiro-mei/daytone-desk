@@ -39,6 +39,8 @@ function years() {
 const yearChoice = () => ({year:true, school:true, ...load(yearKey, {})});
 const amount = left => left === 0 ? [el("b", {textContent:"今日"})] : left < 0 ? [el("b", {textContent:String(-left)}), "日超過"] : ["あと", el("b", {textContent:String(left)}), "日"];
 
+// 追加・修正したカードが見える位置まで動かす。
+function reveal(id) { const card = [...$("countCards").children].find(x => x.dataset.id === id); if (card) { showCard(card); markMore(); } }
 function drawPanel() {
   const choice = yearChoice(), items = withDays().filter(x => x.left >= 0 || x.kind === "deadline");
   const cards = items.map(x => {
@@ -46,7 +48,7 @@ function drawPanel() {
       el("span", {className:"count-name", textContent:x.name}),
       el("span", {className:"count-days"}, ...amount(x.left)),
       el("small", {textContent:(x.kind === "deadline" ? "締切 " : "") + shortDate(x.next)}));
-    card.onclick = () => open(x.id);
+    card.dataset.id = x.id; card.onclick = () => open(x.id);
     return card;
   });
   for (const y of years()) if (choice[y.id]) {
@@ -56,7 +58,33 @@ function drawPanel() {
   }
   if (!items.length) cards.unshift(el("p", {className:"empty", textContent:"締切やイベントを追加すると、残り日数が出ます。"}));
   $("countCards").replaceChildren(...cards);
+  $("countTotal").textContent = items.length ? items.length + "件" : "";
+  markMore();
 }
+// 枠からはみ出して見えないカードの枚数を出す。半分以上隠れていれば「見えない」とする。
+function hiddenCards() {
+  const box = $("countCards").getBoundingClientRect();
+  return [...$("countCards").querySelectorAll(".count-card")].map(card => {
+    const c = card.getBoundingClientRect();
+    return {card, after:c.left + c.width / 2 > box.right || c.top + c.height / 2 > box.bottom, before:c.left + c.width / 2 < box.left || c.top + c.height / 2 < box.top};
+  }).filter(x => x.after || x.before);
+}
+function markMore() {
+  const hidden = hiddenCards(), after = hidden.some(x => x.after), button = $("countMore");
+  button.hidden = !hidden.length;
+  button.textContent = after ? "ほか" + hidden.length + "枚 ›" : "‹ 先頭へ";
+}
+function showCard(card) {
+  const box = $("countCards"), b = box.getBoundingClientRect(), c = card.getBoundingClientRect();
+  box.scrollTo({left:box.scrollLeft + c.left - b.left, top:box.scrollTop + c.top - b.top});
+}
+$("countMore").onclick = () => {
+  const next = hiddenCards().find(x => x.after);
+  if (next) showCard(next.card); else $("countCards").scrollTo({left:0, top:0});
+  markMore();
+};
+$("countCards").addEventListener("scroll", markMore, {passive:true});
+new ResizeObserver(markMore).observe($("countCards"));
 let editing = "";
 function setForm(item) {
   editing = item?.id || "";
@@ -96,7 +124,7 @@ $("countForm").onsubmit = event => {
   if (!found && list.length >= limit) { say("登録できるのは" + limit + "件までです。終わったものを削除してください。"); return; }
   if (found) Object.assign(found, {name, date, kind, yearly}); else list.push({id:crypto.randomUUID(), name, date, kind, yearly});
   if (!store(key, list)) return;
-  setForm(); drawPanel(); drawList(found ? "修正しました。" : "「" + name + "」を追加しました。");
+  setForm(); drawPanel(); reveal(found ? found.id : list.at(-1).id); drawList(found ? "修正しました。" : "「" + name + "」を追加しました。");
 };
 // 「2027/3/10 修学旅行」「2027-01-15 締切 LP納品」の形を1行ずつ読む。
 function parseLine(line) {
@@ -121,7 +149,7 @@ $("countBulkAdd").onclick = () => {
   if (added && !store(key, list)) return;
   // 追加できなかった行だけを残し、その場で直せるようにする。
   $("countLines").value = rest.join("\n");
-  if (added) drawPanel();
+  if (added) { drawPanel(); reveal(list.slice(-added).sort((a, b) => a.date.localeCompare(b.date))[0].id); }
   drawList([added + "件を追加しました。", same ? same + "件は登録済みでした。" : "", rest.length ? rest.length + "件は追加できませんでした。" + (full ? "登録は" + limit + "件までです。" : "日付と名前を確認してください。") : ""].join(""));
   if (!rest.length) $("countBulk").open = false;
 };
