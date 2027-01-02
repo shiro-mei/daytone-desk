@@ -533,11 +533,11 @@ html main .summary-row { grid-template-columns: minmax(0,1fr) !important; gap: v
 }
 @media (min-width: 640px) and (min-height: 540px) and (max-height: 760px) { #monthDays { grid-auto-rows: minmax(17px,1fr); } #monthDays b { line-height: 17px; } }
 @media (min-width: 640px) and (max-width: 1100px) and (min-height: 960px) { #monthDays { grid-auto-rows: minmax(17px,1fr); } #monthDays b { line-height: 20px; } .month { margin-top: 4px; padding-top: 2px; } }
-#countBulk { margin-top: 12px; padding: 8px 0; border-top: 1px solid #8886; }
-#countBulk summary { min-height: 36px; line-height: 36px; cursor: pointer; }
-#countLines { display: block; width: 100%; min-height: 120px; resize: vertical; font: inherit; font-size: 16px; line-height: 1.6; }
-#countLines { padding: 11px 13px; border: 1px solid #8a8a8a; border-radius: 10px; background: #1c1c1c; color: #f2f2f2; }
-[data-theme="glass"] #countLines { background: #fff; color: #222; }
+:is(#countBulk,#taskBulk) { margin-top: 12px; padding: 8px 0; border-top: 1px solid #8886; }
+:is(#countBulk,#taskBulk) summary { min-height: 36px; line-height: 36px; cursor: pointer; }
+:is(#countLines,#taskLines) { display: block; width: 100%; min-height: 120px; resize: vertical; font: inherit; font-size: 16px; line-height: 1.6; }
+:is(#countLines,#taskLines) { padding: 11px 13px; border: 1px solid #8a8a8a; border-radius: 10px; background: #1c1c1c; color: #f2f2f2; }
+[data-theme="glass"] :is(#countLines,#taskLines) { background: #fff; color: #222; }
 /* 天気：アイコンと最高・最低気温 */
 #weather.has-icons { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; text-decoration: none; }
 .wx { width: 27px; height: 27px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }

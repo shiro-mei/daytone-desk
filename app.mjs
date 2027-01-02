@@ -225,7 +225,53 @@ async function settings(){
   };
   $("local").onclick=()=>{changeMode("local");stateMsg("");closeModal()};
 }
-function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button></form>');$("due").value=day();$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
+// 「1/15 LP納品」「2027/1/15 LP納品」の形を読む。年がなければ、次に来るその日付にする。
+function parseTask(line){
+  const match=line.normalize("NFKC").match(/^(?:(\d{4})[-\/.年])?(\d{1,2})[\/月](\d{1,2})日?\s+\S/);
+  if(!match)return {title:line.slice(0,300),due:""};
+  const make=y=>y+"-"+match[2].padStart(2,"0")+"-"+match[3].padStart(2,"0"),real=d=>{const t=Date.parse(d+"T00:00:00Z");return !Number.isNaN(t)&&new Date(t).toISOString().slice(0,10)===d};
+  const today=day(),year=Number(today.slice(0,4));
+  let due=make(match[1]||year);
+  if(!match[1]&&due<today)due=make(year+1);
+  return real(due)?{title:line.replace(/^\S+\s+/,"").slice(0,300),due}:null;
+}
+async function addTasks(){
+  if(writing||busy){modalMsg("タスクを読み込み中です。少し待ってからもう一度押してください。");return}
+  if(mode==="google"&&!G.signedIn()){modalMsg("Googleの接続が切れています。入力した内容をコピーしてから、「Google連携」でつなぎ直してください。");return}
+  const box=$("taskLines"),list=$("list").value,lines=box.value.split("\n").map(x=>x.trim()).filter(Boolean);
+  if(!lines.length){modalMsg("追加するタスクを入力してください。");return}
+  if(lines.length>50){modalMsg("一度に追加できるのは50件までです。");return}
+  const rows=lines.map(line=>({line,task:parseTask(line)})),wrong=rows.filter(x=>!x.task);
+  if(wrong.length){modalMsg("日付を確認してください："+wrong.map(x=>x.line).join("、"));return}
+  const known=new Set(data.tasks.filter(t=>!t.completed&&t.list===list).map(t=>t.title+"\n"+t.due)),todo=[];
+  for(const x of rows){const k=x.task.title+"\n"+x.task.due;if(!known.has(k)){known.add(k);todo.push(x)}}
+  const same=rows.length-todo.length,controls=$("form").querySelectorAll("button,input,select,textarea");
+  let added=0,problem="";
+  writing=true;controls.forEach(x=>x.disabled=true);$("close").disabled=true;
+  try{
+    if(mode==="google"){
+      // Googleは新しいものを先頭に入れるため、下の行から送って書いた順に並べる。
+      for(const x of [...todo].reverse()){
+        modalMsg("追加しています（"+(added+1)+"／"+todo.length+"件）");
+        await G.insertTask(list,{title:x.task.title,...(x.task.due?{due:x.task.due+"T00:00:00.000Z"}:{})});
+        x.done=true;added++;
+      }
+    }else if(todo.length){storeTasks([...data.tasks,...todo.map(x=>({id:crypto.randomUUID(),title:x.task.title,notes:"",due:x.task.due,list}))]);added=todo.length}
+  }catch(e){problem=e.message}
+  finally{writing=false;controls.forEach(x=>x.disabled=false);$("close").disabled=false}
+  const text=added+"件のタスクを追加しました。"+(same?same+"件は登録済みでした。":"");
+  if(problem){
+    // 追加できなかった行だけを残し、つなぎ直したあとに続きから追加できるようにする。
+    box.value=todo.filter(x=>!x.done).map(x=>x.line).join("\n");
+    modalMsg(text+"残り"+(todo.length-added)+"件は追加できませんでした。"+problem);
+    if(added&&G.signedIn())await sync();else render();
+    return;
+  }
+  closeModal();
+  if(mode==="google")await sync();else render();
+  if(!Object.keys(errors).length)stateMsg(text);
+}
+function addTask(){if(mode==="google"&&(!G.signedIn()||!data.lists.length)){settings();return}openModal("タスク追加",'<form id="form"><label class="field">タスク名<input required maxlength="300" id="title" placeholder="例：パンフの修正確認"></label><label class="field">リスト<select id="list">'+data.lists.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.title)+'</option>').join("")+'</select></label><label class="field">期限<input type="date" id="due"></label><label class="field">見込み時間（分）<input id="duration" type="number" min="1" max="999" step="1" placeholder="15"></label><button class="primaryaction" type="submit">追加する</button><details id="taskBulk"><summary>まとめて追加</summary><label class="field">1行に1件ずつ入力<textarea id="taskLines" rows="6" autocomplete="off" placeholder="買い物&#10;1/15 LP納品"></textarea></label><p class="note">上の「リスト」に追加します。先頭に「1/15」のように日付を書くと期限になり、書かなければ期限なしになります。</p><button type="button" class="primaryaction" id="taskBulkAdd">まとめて追加する</button></details></form>');$("due").value=day();$("taskBulkAdd").onclick=addTasks;$("form").onsubmit=async ev=>{ev.preventDefault();if(writing)return;const title=$("title").value.trim(),due=$("due").value,minutes=$("duration").value,list=$("list").value;if(!title){modalMsg("タスク名を入力してください。");return}const notes=minutes?"目安："+minutes+"分":"";writing=true;const submit=ev.target.querySelector("button");submit.disabled=true;try{if(mode==="google")await G.insertTask(list,{title,notes,...(due?{due:due+"T00:00:00.000Z"}:{})});else{const updated=[...data.tasks,{id:crypto.randomUUID(),title,notes,due,list}];localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;closeModal();if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("タスクを追加しました。")}catch(e){modalMsg(e.message+" 反映状態を確認してから再度操作してください。")}finally{writing=false;submit.disabled=false}}}
 async function complete(t){if(!t||writing||busy||t.completed)return;writing=true;render();try{if(mode==="google")await G.finishTask(t);else{const updated=data.tasks.map(x=>x===t?{...x,completed:new Date().toISOString()}:x);localStorage.setItem("desk-tasks",JSON.stringify(updated));data.tasks=updated}writing=false;if(mode==="google")await sync();else render();if(!Object.keys(errors).length)stateMsg("完了しました。",{id:t.id,list:t.list,mode})}catch(e){stateMsg(e.message);modalMsg(e.message)}finally{writing=false;render()}}
 // タスクの修正：完了の取り消し・編集・削除。Google連携中はGoogle側にも反映する。
 const findTask=ref=>data.tasks.find(x=>x.id===ref.id&&x.list===ref.list);

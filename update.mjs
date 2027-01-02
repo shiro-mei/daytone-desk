@@ -1,5 +1,5 @@
 // 公開したファイルを取り直して開き直す。ホーム画面のアプリには再読み込みボタンがないため。
-export const version = "2027.01.01-2";
+export const version = "2027.01.02-1";
 const $ = id => document.getElementById(id);
 $("appVersion").textContent = "バージョン " + version;
 $("updateApp").onclick = async () => {
